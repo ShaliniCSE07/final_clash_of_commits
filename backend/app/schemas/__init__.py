@@ -39,6 +39,12 @@ from app.schemas.dashboard import (
     ThreatEventSummary,
     ToolUsageItem,
 )
+from app.schemas.document_scan import (
+    DocumentFindingItem,
+    DocumentScanHistoryItem,
+    DocumentScanHistoryResponse,
+    DocumentScanResultResponse,
+)
 from app.schemas.policy import (
     GlobalSecuritySettingsResponse,
     GlobalSecuritySettingsUpdateRequest,
@@ -113,6 +119,10 @@ __all__ = [
     "DashboardToolUsageResponse",
     "DecisionDistributionItem",
     "DeleteConversationResponse",
+    "DocumentFindingItem",
+    "DocumentScanHistoryItem",
+    "DocumentScanHistoryResponse",
+    "DocumentScanResultResponse",
     "MetricComparison",
     "RecentActivityItem",
     "ThreatEventSummary",

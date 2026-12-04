@@ -6,6 +6,7 @@ import ApprovalCenter from "./pages/ApprovalCenter";
 import AuditTrail from "./pages/AuditTrail";
 import SecurityPolicies from "./pages/SecurityPolicies";
 import AttackSimulator from "./pages/AttackSimulator";
+import DocumentScanner from "./pages/DocumentScanner";
 import Settings from "./pages/Settings";
 
 export default function App() {
@@ -20,6 +21,7 @@ export default function App() {
           <Route path="/audit" element={<AuditTrail />} />
           <Route path="/policies" element={<SecurityPolicies />} />
           <Route path="/simulator" element={<AttackSimulator />} />
+          <Route path="/scanner" element={<DocumentScanner />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Route>

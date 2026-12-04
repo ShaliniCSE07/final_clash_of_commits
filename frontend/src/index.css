@@ -2500,7 +2500,87 @@ textarea {
 @media (max-width: 720px) {
   .sim-suite-metrics,
   .integration-grid,
-  .export-grid {
+  .export-grid,
+  .scanner-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ==================================================
+   Document Security Scanner
+   ================================================== */
+.scanner-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.scanner-dropzone {
+  border: 2px dashed #cbd5e1;
+  border-radius: 10px;
+  background-color: #f8fafd;
+  padding: 28px 18px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.scanner-dropzone.drag-active {
+  border-color: var(--primary-blue);
+  background-color: #eef5ff;
+}
+
+.scanner-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background-color: #e2e8f0;
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.scanner-progress-fill {
+  height: 100%;
+  background-color: var(--primary-blue);
+  transition: width 0.2s ease;
+}
+
+.scanner-preview-box {
+  background-color: #0f172a;
+  color: #e2e8f0;
+  border-radius: 7px;
+  padding: 12px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.scanner-highlight-mark {
+  background-color: rgba(227, 77, 89, 0.35);
+  color: #fecdd3;
+  border: 1px solid #f87171;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+.scanner-warning-box {
+  border: 1px solid #f6d5a3;
+  background-color: var(--warning-bg);
+  color: #9a5b13;
+  border-radius: 7px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  margin-top: 10px;
+}
+
+.scanner-finding-card {
+  border: 1px solid #f3c1c6;
+  background-color: #fff8f9;
+  border-radius: 7px;
+  padding: 10px 12px;
 }

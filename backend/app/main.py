@@ -9,6 +9,7 @@ from app.routes.ai import router as ai_router, seed_default_workspace
 from app.routes.approvals import router as approvals_router
 from app.routes.audit import router as audit_router
 from app.routes.dashboard import router as dashboard_router
+from app.routes.documents import router as documents_router
 from app.routes.events import router as events_router
 from app.routes.health import router as health_router
 from app.routes.policies import router as policies_router
@@ -74,5 +75,6 @@ app.include_router(approvals_router, prefix="/api")
 app.include_router(audit_router, prefix="/api")
 app.include_router(policies_router, prefix="/api")
 app.include_router(dashboard_router, prefix="/api")
+app.include_router(documents_router, prefix="/api")
 app.include_router(simulator_router, prefix="/api")
 app.include_router(settings_router, prefix="/api")

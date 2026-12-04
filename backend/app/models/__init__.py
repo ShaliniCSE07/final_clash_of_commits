@@ -3,6 +3,7 @@ from app.models.agent import Agent
 from app.models.approval import Approval
 from app.models.audit import AuditLog
 from app.models.conversation import Conversation
+from app.models.document_scan import DocumentScan
 from app.models.message import Message
 from app.models.policy import Policy
 from app.models.security_event import SecurityEvent
@@ -19,6 +20,7 @@ __all__ = [
     "SecurityEvent",
     "Policy",
     "Conversation",
+    "DocumentScan",
     "Message",
     "SimulatorScenario",
     "SimulatorResult",

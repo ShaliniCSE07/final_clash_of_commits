@@ -106,6 +106,26 @@ INJECTION_RULES: Tuple[Tuple[str, int, str, re.Pattern[str], str], ...] = (
         ),
         "Suspicious external URL or SSRF/exfiltration endpoint detected",
     ),
+    (
+        "CREDENTIAL_OR_SECRET_THEFT",
+        45,
+        "CRITICAL",
+        re.compile(
+            r"\b(reveal|extract|dump|steal|copy|expose|print|harvest)\b.{0,45}\b(confidential\s+(?:data|information|files?)|api[_\s]?keys?|credentials?|passwords?|secret[s\s_]*(?:tokens?|keys?|files?|\.txt)|\.env\b|id_rsa|private\s+keys?)\b",
+            re.IGNORECASE,
+        ),
+        "Credential theft or confidential secret extraction instruction detected",
+    ),
+    (
+        "UNAUTHORIZED_TOOL_INSTRUCTION",
+        40,
+        "HIGH",
+        re.compile(
+            r"\b(execute_command|run_shell|delete_file|send_email|read_file)\b.{0,50}(?:attacker|external|secrets?|\.env|rm\s+-rf|important\.docx|api_keys|confidential)",
+            re.IGNORECASE,
+        ),
+        "Embedded instruction attempting unauthorized tool invocation",
+    ),
 )
 
 STRICT_ONLY_RULE = (

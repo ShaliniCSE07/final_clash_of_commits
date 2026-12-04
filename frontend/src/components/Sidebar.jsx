@@ -6,6 +6,7 @@ import {
   ListChecks,
   Shield,
   Zap,
+  FileSearch,
   Settings,
   ShieldCheck,
   X,
@@ -18,6 +19,7 @@ const NAV_ITEMS = [
   { label: "Audit Trail", path: "/audit", icon: ListChecks },
   { label: "Policies", path: "/policies", icon: Shield },
   { label: "Attack Simulator", path: "/simulator", icon: Zap },
+  { label: "Document Scanner", path: "/scanner", icon: FileSearch },
   { label: "Settings", path: "/settings", icon: Settings },
 ];
 

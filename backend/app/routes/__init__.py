@@ -2,6 +2,7 @@ from app.routes.ai import router as ai_router
 from app.routes.approvals import router as approvals_router
 from app.routes.audit import router as audit_router
 from app.routes.dashboard import router as dashboard_router
+from app.routes.documents import router as documents_router
 from app.routes.events import router as events_router
 from app.routes.health import router as health_router
 from app.routes.policies import router as policies_router
@@ -14,6 +15,7 @@ __all__ = [
     "approvals_router",
     "audit_router",
     "dashboard_router",
+    "documents_router",
     "events_router",
     "health_router",
     "policies_router",

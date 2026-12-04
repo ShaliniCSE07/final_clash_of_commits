@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.1:8b"
     ollama_timeout: float = 120.0
+    max_scan_file_size_mb: int = 5
 
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),
