@@ -18,6 +18,7 @@ from app.schemas.audit import (
     AuditEventDetailResponse,
     AuditEventsListResponse,
     AuditRelatedEventsResponse,
+    AuditSessionsListResponse,
     AuditStatsResponse,
 )
 from app.schemas.common import HealthResponse
@@ -67,6 +68,19 @@ from app.schemas.honeytrap import (
     MockResourceOption,
     MockResourcesListResponse,
     PlaceHoneytokenRequest,
+)
+from app.schemas.incident import (
+    AttackChainEdge,
+    AttackChainNode,
+    AttackChainResponse,
+    IncidentDetailResponse,
+    IncidentListResponse,
+    IncidentOverviewResponse,
+    IncidentRebuildResponse,
+    IncidentStatusUpdateRequest,
+    IncidentSummaryItem,
+    IncidentTimelineEventItem,
+    IncidentTimelineResponse,
 )
 from app.schemas.policy import (
     GlobalSecuritySettingsResponse,
@@ -127,6 +141,7 @@ __all__ = [
     "AuditEventDetailResponse",
     "AuditEventsListResponse",
     "AuditRelatedEventsResponse",
+    "AuditSessionsListResponse",
     "AuditStatsResponse",
     "ConversationDetailResponse",
     "ConversationsListResponse",
@@ -166,6 +181,17 @@ __all__ = [
     "MockResourceOption",
     "MockResourcesListResponse",
     "PlaceHoneytokenRequest",
+    "AttackChainEdge",
+    "AttackChainNode",
+    "AttackChainResponse",
+    "IncidentDetailResponse",
+    "IncidentListResponse",
+    "IncidentOverviewResponse",
+    "IncidentRebuildResponse",
+    "IncidentStatusUpdateRequest",
+    "IncidentSummaryItem",
+    "IncidentTimelineEventItem",
+    "IncidentTimelineResponse",
     "MetricComparison",
     "RecentActivityItem",
     "ThreatEventSummary",

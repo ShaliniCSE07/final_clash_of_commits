@@ -25,6 +25,7 @@ class EmailSendRequestPayload(BaseModel):
     attachments: List[str] = Field(default_factory=list)
     user_message: Optional[str] = Field(default=None, max_length=2000)
     conversation_id: Optional[int] = None
+    source_scan_uid: Optional[str] = Field(default=None, max_length=64)
 
     @field_validator("attachments", mode="before")
     @classmethod

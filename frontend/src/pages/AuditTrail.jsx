@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Activity,
   Ban,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Download,
+  ExternalLink,
+  Layers,
+  List,
   Search,
   ShieldAlert,
   Terminal,
@@ -17,9 +22,11 @@ import {
   downloadAuditCsv,
   fetchAuditEventDetail,
   fetchAuditEvents,
+  fetchAuditSessions,
   fetchAuditStats,
   fetchRelatedAuditEvents,
 } from "../services/auditService";
+import { fetchEmailExecutionDetail } from "../services/emailService";
 
 const PAGE_SIZE = 15;
 
@@ -67,8 +74,44 @@ function formatLocalTimestamp(iso) {
   return d.toLocaleString();
 }
 
+function getApprovalLinkTooltip(sessionStatus) {
+  if (sessionStatus === "PENDING_APPROVAL" || sessionStatus === "APPROVAL_REQUIRED") {
+    return "View pending approval";
+  }
+  if (sessionStatus === "REJECTED") {
+    return "View rejection details in Approval Center";
+  }
+  if (sessionStatus === "SENT") {
+    return "View email execution details in Approval Center";
+  }
+  if (sessionStatus === "APPROVED" || sessionStatus === "EXECUTED") {
+    return "View approval details and execution status";
+  }
+  return "View associated approval details";
+}
+
+function getApprovalLinkLabel(sessionStatus, approvalId) {
+  if (sessionStatus === "PENDING_APPROVAL" || sessionStatus === "APPROVAL_REQUIRED") {
+    return `Review Approval #${approvalId}`;
+  }
+  if (sessionStatus === "REJECTED") {
+    return `Rejected #${approvalId}`;
+  }
+  if (sessionStatus === "SENT") {
+    return `Sent Email #${approvalId}`;
+  }
+  return `Approval #${approvalId}`;
+}
+
 export default function AuditTrail() {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const [viewMode, setViewMode] = useState(() =>
+    searchParams.get("event") ? "events" : "sessions"
+  );
+  const [expandedSessions, setExpandedSessions] = useState({});
+  const [sessions, setSessions] = useState([]);
+  const [sessionsTotal, setSessionsTotal] = useState(0);
   const [search, setSearch] = useState(() => searchParams.get("search") || "");
   const [category, setCategory] = useState(
     () => (searchParams.get("category") || "ALL").toUpperCase()
@@ -105,6 +148,7 @@ export default function AuditTrail() {
   );
   const [detail, setDetail] = useState(null);
   const [related, setRelated] = useState([]);
+  const [emailDetail, setEmailDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   useEffect(() => {
@@ -154,12 +198,15 @@ export default function AuditTrail() {
     setLoading(true);
     setErrorMsg("");
     try {
-      const [eventsRes, statsRes] = await Promise.all([
+      const [eventsRes, sessionsRes, statsRes] = await Promise.all([
         fetchAuditEvents(buildFilterArgs()),
+        fetchAuditSessions(buildFilterArgs()),
         fetchAuditStats(),
       ]);
       setEvents(eventsRes?.events || []);
       setTotal(eventsRes?.total || 0);
+      setSessions(sessionsRes?.sessions || []);
+      setSessionsTotal(sessionsRes?.total || 0);
       setStats(statsRes || {});
     } catch (err) {
       setErrorMsg(
@@ -178,10 +225,12 @@ export default function AuditTrail() {
     if (!selectedEventId) {
       setDetail(null);
       setRelated([]);
+      setEmailDetail(null);
       return;
     }
     let active = true;
     setLoadingDetail(true);
+    setEmailDetail(null);
     Promise.all([
       fetchAuditEventDetail(selectedEventId),
       fetchRelatedAuditEvents(selectedEventId),
@@ -190,6 +239,13 @@ export default function AuditTrail() {
         if (!active) return;
         setDetail(det);
         setRelated(rel?.events || []);
+        if (det?.email_execution_uid) {
+          fetchEmailExecutionDetail(det.email_execution_uid)
+            .then((em) => {
+              if (active) setEmailDetail(em);
+            })
+            .catch(() => {});
+        }
       })
       .catch(() => {
         if (active) setDetail(null);
@@ -201,6 +257,29 @@ export default function AuditTrail() {
       active = false;
     };
   }, [selectedEventId]);
+
+  const toggleSessionExpand = (e, sessionKey) => {
+    e.stopPropagation();
+    setExpandedSessions((prev) => ({
+      ...prev,
+      [sessionKey]: !prev[sessionKey],
+    }));
+  };
+
+  const handleSessionClick = (session) => {
+    // Mandatory BLOCK or revalidation-blocked sessions never open approval actions
+    if (session.session_status === "BLOCKED" || session.decision === "BLOCK") {
+      setSelectedEventId(session.latest_event_uid);
+      return;
+    }
+    // Sessions with exact bound approval navigate directly to Approval Center focus URL
+    if (session.approval_id) {
+      navigate(`/approvals?approvalId=${encodeURIComponent(session.approval_id)}`);
+      return;
+    }
+    // Auto-allowed SENT email or standard session without approval opens Audit/Email details
+    setSelectedEventId(session.latest_event_uid);
+  };
 
   const handleExportCsv = async () => {
     setExporting(true);
@@ -222,17 +301,43 @@ export default function AuditTrail() {
     }
   };
 
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const activeTotal = viewMode === "sessions" ? sessionsTotal : total;
+  const totalPages = Math.max(1, Math.ceil(activeTotal / PAGE_SIZE));
 
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-title">Audit Trail</h1>
-          <p className="page-subtitle">Complete history of security events</p>
+          <p className="page-subtitle">Complete history of security sessions &amp; events</p>
         </div>
 
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+          <div className="dashboard-range-group" role="group" aria-label="Audit Trail view mode">
+            <button
+              type="button"
+              className={`dashboard-range-btn ${viewMode === "sessions" ? "active" : ""}`}
+              onClick={() => {
+                setViewMode("sessions");
+                setPage(0);
+              }}
+            >
+              <Layers size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />
+              Sessions
+            </button>
+            <button
+              type="button"
+              className={`dashboard-range-btn ${viewMode === "events" ? "active" : ""}`}
+              onClick={() => {
+                setViewMode("events");
+                setPage(0);
+              }}
+            >
+              <List size={13} style={{ marginRight: 4, verticalAlign: "-2px" }} />
+              All Events
+            </button>
+          </div>
+
           <select
             className="select-control"
             value={dateRange}
@@ -396,6 +501,170 @@ export default function AuditTrail() {
       ) : null}
 
       <div className={`audit-workspace ${selectedEventId ? "with-detail" : ""}`}>
+        {viewMode === "sessions" ? (
+          <div className="card table-card">
+            {loading ? (
+              <div style={{ textAlign: "center", color: "#77849A", padding: 24 }}>
+                Loading audit sessions...
+              </div>
+            ) : sessions.length === 0 ? (
+              <div style={{ textAlign: "center", color: "#77849A", padding: 24 }}>
+                No audit sessions match the selected filters.
+              </div>
+            ) : (
+              <div className="audit-sessions-list">
+                {sessions.map((sess) => {
+                  const isExpanded = Boolean(expandedSessions[sess.session_key]);
+                  const hasClickableApproval =
+                    Boolean(sess.approval_id) && sess.session_status !== "BLOCKED" && sess.decision !== "BLOCK";
+                  const isPending =
+                    hasClickableApproval &&
+                    (sess.session_status === "PENDING_APPROVAL" || sess.session_status === "APPROVAL_REQUIRED");
+                  const tooltip = hasClickableApproval
+                    ? getApprovalLinkTooltip(sess.session_status)
+                    : sess.session_status === "BLOCKED"
+                    ? "View blocked security details"
+                    : "View session event details";
+
+                  return (
+                    <div
+                      key={sess.session_key}
+                      className={`audit-session-card ${hasClickableApproval ? "has-approval" : ""} ${
+                        isPending ? "is-pending" : ""
+                      }`}
+                    >
+                      <div
+                        className="audit-session-header"
+                        role="button"
+                        tabIndex={0}
+                        title={tooltip}
+                        onClick={() => handleSessionClick(sess)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            handleSessionClick(sess);
+                          }
+                        }}
+                      >
+                        <div className="audit-session-left">
+                          <button
+                            type="button"
+                            className="audit-expand-btn"
+                            onClick={(e) => toggleSessionExpand(e, sess.session_key)}
+                            aria-label={isExpanded ? "Collapse session events" : "Expand session events"}
+                            aria-expanded={isExpanded}
+                          >
+                            {isExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                          </button>
+
+                          <div>
+                            <div className="audit-session-title">
+                              <span style={{ fontWeight: 700, color: "#0f172a" }}>
+                                {sess.tool_name || "conversation"}
+                              </span>
+                              {sess.resource ? (
+                                <span style={{ color: "#475569", fontWeight: 500 }}>
+                                  → {sess.resource}
+                                </span>
+                              ) : null}
+                              <span className="audit-event-count-pill">
+                                {sess.event_count} {sess.event_count === 1 ? "event" : "events"}
+                              </span>
+                            </div>
+
+                            <div className="audit-session-meta">
+                              {sess.request_id ? (
+                                <span style={{ fontFamily: "monospace" }}>
+                                  Req: {sess.request_id.slice(0, 12)}
+                                </span>
+                              ) : null}
+                              {sess.source ? <span>• Source: {sess.source}</span> : null}
+                              {sess.risk_score !== null && sess.risk_score !== undefined ? (
+                                <span>• Risk: {sess.risk_score}/100</span>
+                              ) : null}
+                              <span>• {formatLocalTimestamp(sess.last_activity_at)}</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="audit-session-right">
+                          <StatusBadge status={sess.severity} />
+                          <StatusBadge status={sess.session_status} />
+                          {hasClickableApproval ? (
+                            <span
+                              className={`audit-approval-link-pill ${isPending ? "pending" : ""}`}
+                              title={tooltip}
+                            >
+                              <span>{getApprovalLinkLabel(sess.session_status, sess.approval_id)}</span>
+                              <ExternalLink size={12} />
+                            </span>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {isExpanded && sess.events?.length > 0 ? (
+                        <div className="audit-session-children">
+                          {sess.events.map((ev) => {
+                            const evKey = ev.event_uid || String(ev.id);
+                            return (
+                              <button
+                                key={ev.id}
+                                type="button"
+                                className={`audit-session-child-row ${
+                                  selectedEventId === evKey ? "selected" : ""
+                                }`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedEventId(evKey);
+                                }}
+                              >
+                                <span style={{ fontFamily: "monospace", fontSize: 11.5, color: "#64748b" }}>
+                                  {evKey}
+                                </span>
+                                <span style={{ fontWeight: 600, color: "#0f172a" }}>
+                                  {ev.event_type}
+                                </span>
+                                <StatusBadge status={ev.decision} />
+                                <StatusBadge status={ev.execution_status} />
+                                <span style={{ marginLeft: "auto", fontSize: 11.5, color: "#64748b" }}>
+                                  {formatLocalTimestamp(ev.created_at)}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="audit-pagination">
+              <span>
+                Showing {sessions.length} of {sessionsTotal} session(s) • Page {page + 1} of {totalPages}
+              </span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  type="button"
+                  className="select-control"
+                  disabled={page === 0}
+                  onClick={() => setPage((p) => Math.max(0, p - 1))}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="select-control"
+                  disabled={page + 1 >= totalPages}
+                  onClick={() => setPage((p) => p + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
         <div className="card table-card">
           <table className="audit-table">
             <thead>
@@ -429,6 +698,10 @@ export default function AuditTrail() {
                 events.map((row) => {
                   const evKey = row.event_uid || String(row.id);
                   const isSelected = selectedEventId === evKey;
+                  const canOpenApproval =
+                    Boolean(row.resolved_approval_id) &&
+                    row.session_status !== "BLOCKED" &&
+                    row.action_decision !== "BLOCK";
                   return (
                     <tr
                       key={row.id}
@@ -449,7 +722,23 @@ export default function AuditTrail() {
                         <StatusBadge status={row.decision} />
                       </td>
                       <td>
-                        <StatusBadge status={row.execution_status} />
+                        <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                          <StatusBadge status={row.session_status || row.execution_status} />
+                          {canOpenApproval ? (
+                            <button
+                              type="button"
+                              className="audit-inline-approval-btn"
+                              title={getApprovalLinkTooltip(row.session_status)}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate(`/approvals?approvalId=${encodeURIComponent(row.resolved_approval_id)}`);
+                              }}
+                            >
+                              #{row.resolved_approval_id}
+                              <ExternalLink size={11} />
+                            </button>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -482,6 +771,7 @@ export default function AuditTrail() {
             </div>
           </div>
         </div>
+        )}
 
         {selectedEventId ? (
           <aside className="card approval-detail-card">
@@ -543,7 +833,9 @@ export default function AuditTrail() {
                   </div>
                   <div>
                     <div className="sim-result-label">Approval ID</div>
-                    <div className="sim-result-value">{detail.approval_id ?? "-"}</div>
+                    <div className="sim-result-value">
+                      {detail.resolved_approval_id ?? detail.approval_id ?? "-"}
+                    </div>
                   </div>
                   <div>
                     <div className="sim-result-label">Conversation ID</div>
@@ -565,6 +857,44 @@ export default function AuditTrail() {
                     {detail.details || "-"}
                   </div>
                 </div>
+
+                {detail.resolved_approval_id && detail.session_status !== "BLOCKED" && detail.action_decision !== "BLOCK" ? (
+                  <div className="approval-detail-section">
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ width: "100%", justifyContent: "center" }}
+                      onClick={() =>
+                        navigate(`/approvals?approvalId=${encodeURIComponent(detail.resolved_approval_id)}`)
+                      }
+                    >
+                      <ExternalLink size={14} />
+                      <span>{getApprovalLinkTooltip(detail.session_status)} (#{detail.resolved_approval_id})</span>
+                    </button>
+                  </div>
+                ) : detail.session_status === "BLOCKED" || detail.decision === "BLOCK" ? (
+                  <div className="approval-detail-section">
+                    <div className="ai-error-banner" style={{ marginBottom: 0 }}>
+                      Mandatory security block — cannot be approved or overridden.
+                    </div>
+                  </div>
+                ) : null}
+
+                {emailDetail ? (
+                  <div className="approval-detail-section">
+                    <div className="sim-result-label">Email Execution Record ({emailDetail.execution_uid})</div>
+                    <div className="sim-result-value" style={{ fontSize: 12, marginTop: 4 }}>
+                      <div><strong>Recipient:</strong> {emailDetail.original_recipient}</div>
+                      <div><strong>Subject:</strong> {emailDetail.subject}</div>
+                      <div><strong>Delivery Status:</strong> <StatusBadge status={emailDetail.execution_status} /></div>
+                      {emailDetail.provider_message_id ? (
+                        <div style={{ fontFamily: "monospace", fontSize: 11, marginTop: 2 }}>
+                          <strong>Message-ID:</strong> {emailDetail.provider_message_id}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
 
                 {detail.metadata && Object.keys(detail.metadata).length > 0 ? (
                   <div className="approval-detail-section">

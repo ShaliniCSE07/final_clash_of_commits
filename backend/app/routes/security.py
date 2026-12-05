@@ -109,6 +109,7 @@ def evaluate_tool_action(
             agent_id=payload.agent_id,
             conversation_id=payload.conversation_id,
             execute_if_allowed=False,
+            source_scan_uid=payload.source_scan_uid,
         )
         return _to_pipeline_response(result, args_dict)
 
@@ -122,6 +123,7 @@ def evaluate_tool_action(
         agent_id=payload.agent_id,
         conversation_id=payload.conversation_id,
         execute_if_allowed=False,
+        source_scan_uid=payload.source_scan_uid,
     )
     return _to_pipeline_response(result, payload.arguments)
 
@@ -144,6 +146,7 @@ def execute_tool_action(
         agent_id=payload.agent_id,
         conversation_id=payload.conversation_id,
         execute_if_allowed=True,
+        source_scan_uid=payload.source_scan_uid,
     )
     return _to_pipeline_response(result, args_dict)
 

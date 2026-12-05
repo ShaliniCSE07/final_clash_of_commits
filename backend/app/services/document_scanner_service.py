@@ -525,6 +525,7 @@ async def upload_and_scan_document(
             f"Scanned uploaded {doc_type} document '{original_name}' ({total_size} bytes): "
             f"decision={final_decision}, findings={len(findings)}, status={scan_status}."
         ),
+        request_id=scan_uid,
         source=actor,
         resource=original_name,
         risk_score=risk.risk_score,

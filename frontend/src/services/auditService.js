@@ -33,6 +33,14 @@ export async function fetchAuditEvents(filters = {}) {
   return response.data;
 }
 
+export async function fetchAuditSessions(filters = {}) {
+  const params = buildAuditParams(filters);
+  delete params.sort_by;
+  delete params.sort_order;
+  const response = await api.get("/audit/sessions", { params });
+  return response.data;
+}
+
 export async function fetchAuditStats() {
   const response = await api.get("/audit/stats");
   return response.data;

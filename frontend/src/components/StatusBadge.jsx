@@ -32,6 +32,13 @@ const STATUS_CLASS_MAP = {
   CONNECTED: "allowed",
   DEGRADED: "medium",
   OFFLINE: "blocked",
+  PENDING_APPROVAL: "pending",
+  NO_APPROVAL: "expired",
+  OPEN: "critical",
+  CONTAINED: "approved",
+  FALSE_POSITIVE: "expired",
+  CONFIRMED: "allowed",
+  INFERRED: "pending",
 };
 
 export default function StatusBadge({ status }) {

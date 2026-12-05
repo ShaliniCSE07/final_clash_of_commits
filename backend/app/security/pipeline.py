@@ -57,6 +57,7 @@ def run_security_pipeline(
     ai_explanation: Optional[str] = None,
     request_id: Optional[str] = None,
     execute_if_allowed: bool = True,
+    source_scan_uid: Optional[str] = None,
 ) -> PipelineResult:
     """Central GATEWISE security pipeline coordinating all validation, detection, risk, policy, decision, execution, and logging."""
     correlation_id = request_id or uuid.uuid4().hex
@@ -229,6 +230,7 @@ def run_security_pipeline(
         base64_analysis=base64_analysis,
         honeytrap_findings=honeytrap_findings,
         email_provider_result=email_provider_result,
+        source_scan_uid=source_scan_uid,
     )
 
     email_exec_uid = None

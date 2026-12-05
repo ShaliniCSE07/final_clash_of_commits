@@ -7,6 +7,7 @@ from app.routes.email import router as email_router
 from app.routes.events import router as events_router
 from app.routes.health import router as health_router
 from app.routes.honeytrap import router as honeytrap_router
+from app.routes.incidents import router as incidents_router
 from app.routes.policies import router as policies_router
 from app.routes.security import router as security_router
 from app.routes.settings import router as settings_router
@@ -22,6 +23,7 @@ __all__ = [
     "events_router",
     "health_router",
     "honeytrap_router",
+    "incidents_router",
     "policies_router",
     "security_router",
     "settings_router",

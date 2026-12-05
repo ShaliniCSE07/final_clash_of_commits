@@ -12,6 +12,7 @@ class SecurityActionRequest(BaseModel):
     source: str = Field(default="api", min_length=1, max_length=64)
     user_message: Optional[str] = Field(default=None, max_length=8000)
     external_content: Optional[str] = Field(default=None, max_length=131072)
+    source_scan_uid: Optional[str] = Field(default=None, max_length=64)
 
 
 class InjectionFindingsResponse(BaseModel):

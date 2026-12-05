@@ -374,7 +374,10 @@ async def ai_chat(
         source=f"user:{user.username}",
         decision="NOT_APPLICABLE",
         execution_status="NOT_EXECUTED",
-        metadata={"message_length": len(payload.message)},
+        metadata={
+            "message_length": len(payload.message),
+            **({"source_scan_uid": payload.source_scan_uid} if payload.source_scan_uid else {}),
+        },
     )
 
     parsed = parse_ollama_response(raw_reply)
@@ -496,6 +499,7 @@ async def ai_chat(
                 ai_explanation=proposal.explanation,
                 request_id=correlation_id,
                 execute_if_allowed=True,
+                source_scan_uid=payload.source_scan_uid,
             )
         except Exception as exc:
             db.rollback()

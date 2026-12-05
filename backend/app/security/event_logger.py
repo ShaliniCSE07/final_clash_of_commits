@@ -54,6 +54,7 @@ def log_security_pipeline_event(
     base64_analysis: Optional[Any] = None,
     honeytrap_findings: Optional[Any] = None,
     email_provider_result: Optional[Any] = None,
+    source_scan_uid: Optional[str] = None,
 ) -> ToolAction:
     """Persist action, approval (if needed), correlated audit trail events, and security event."""
     sanitized_args = redact_sensitive_data(raw_arguments or {})
@@ -211,7 +212,11 @@ def log_security_pipeline_event(
         risk_level=risk.risk_level,
         decision=decision.decision,
         execution_status=execution.status,
-        metadata={"precedence_rule": decision.precedence_rule, "arguments": safe_meta_args},
+        metadata={
+            "precedence_rule": decision.precedence_rule,
+            "arguments": safe_meta_args,
+            **({"source_scan_uid": source_scan_uid} if source_scan_uid else {}),
+        },
     )
 
     if approval_id is not None:
@@ -432,6 +437,7 @@ def log_security_pipeline_event(
             },
             "arguments": safe_meta_args,
             "base64": b64_serialized.model_dump() if b64_serialized else None,
+            **({"source_scan_uid": source_scan_uid} if source_scan_uid else {}),
         },
         detection_source="GATEWISE_SECURITY_PIPELINE",
         status=sec_status,

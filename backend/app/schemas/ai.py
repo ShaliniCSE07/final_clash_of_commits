@@ -18,6 +18,7 @@ class AIChatRequest(BaseModel):
     conversation_id: Optional[int] = None
     message: str = Field(..., min_length=1, max_length=8000)
     client_request_id: Optional[str] = Field(default=None, max_length=64)
+    source_scan_uid: Optional[str] = Field(default=None, max_length=64)
 
     @field_validator("message")
     @classmethod

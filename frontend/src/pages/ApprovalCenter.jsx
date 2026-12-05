@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   Ban,
@@ -46,6 +47,14 @@ function formatDateTime(iso) {
 }
 
 export default function ApprovalCenter() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { approvalIdParam } = useParams();
+  const rawUrlApprovalId = searchParams.get("approvalId") || approvalIdParam;
+  const parsedUrlApprovalId =
+    rawUrlApprovalId && /^\d+$/.test(rawUrlApprovalId.trim())
+      ? Number(rawUrlApprovalId.trim())
+      : null;
+
   const [filterOption, setFilterOption] = useState("ALL_REQUESTS");
   const [searchTerm, setSearchTerm] = useState("");
   const [approvals, setApprovals] = useState([]);
@@ -58,7 +67,8 @@ export default function ApprovalCenter() {
     total_count: 0,
   });
 
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(() => parsedUrlApprovalId);
+  const cardRefs = useRef({});
   const [selectedDetail, setSelectedDetail] = useState(null);
   const [historyEvents, setHistoryEvents] = useState([]);
   const [loadingList, setLoadingList] = useState(true);
@@ -98,6 +108,9 @@ export default function ApprovalCenter() {
       if (emailCfgData) setEmailProviderConfig(emailCfgData);
 
       setSelectedId((prevSelected) => {
+        if (parsedUrlApprovalId) {
+          return parsedUrlApprovalId;
+        }
         if (prevSelected && items.some((i) => i.id === prevSelected)) {
           return prevSelected;
         }
@@ -111,7 +124,36 @@ export default function ApprovalCenter() {
     } finally {
       setLoadingList(false);
     }
-  }, [buildQueryParams]);
+  }, [buildQueryParams, parsedUrlApprovalId]);
+
+  const selectApproval = useCallback(
+    (id) => {
+      setSelectedId(id);
+      if (id) {
+        setSearchParams({ approvalId: String(id) }, { replace: true });
+      }
+    },
+    [setSearchParams]
+  );
+
+  useEffect(() => {
+    if (parsedUrlApprovalId && parsedUrlApprovalId !== selectedId) {
+      setSelectedId(parsedUrlApprovalId);
+    }
+  }, [parsedUrlApprovalId, selectedId]);
+
+  useEffect(() => {
+    if (selectedId && cardRefs.current[selectedId]) {
+      try {
+        cardRefs.current[selectedId].scrollIntoView({
+          behavior: "smooth",
+          block: "nearest",
+        });
+      } catch {
+        // Ignore in non-browser DOM mocks
+      }
+    }
+  }, [selectedId, approvals]);
 
   const loadDetailAndHistory = useCallback(async (approvalId) => {
     if (!approvalId) {
@@ -279,12 +321,16 @@ export default function ApprovalCenter() {
               return (
                 <div
                   key={req.id}
+                  ref={(el) => {
+                    if (el) cardRefs.current[req.id] = el;
+                  }}
+                  data-approval-id={req.id}
                   className={`card approval-card approval-card-clickable ${isSelected ? "selected" : ""}`}
-                  onClick={() => setSelectedId(req.id)}
+                  onClick={() => selectApproval(req.id)}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") setSelectedId(req.id);
+                    if (e.key === "Enter" || e.key === " ") selectApproval(req.id);
                   }}
                 >
                   <div className="approval-info">

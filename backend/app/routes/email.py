@@ -55,6 +55,7 @@ def submit_email_send_request(
         user_message=payload.user_message or f"Send email to {payload.to} regarding {payload.subject}",
         conversation_id=payload.conversation_id,
         execute_if_allowed=True,
+        source_scan_uid=payload.source_scan_uid,
     )
 
     approval_row = (
