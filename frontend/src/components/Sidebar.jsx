@@ -7,6 +7,7 @@ import {
   Shield,
   Zap,
   FileSearch,
+  Crosshair,
   Settings,
   ShieldCheck,
   X,
@@ -20,6 +21,7 @@ const NAV_ITEMS = [
   { label: "Policies", path: "/policies", icon: Shield },
   { label: "Attack Simulator", path: "/simulator", icon: Zap },
   { label: "Document Scanner", path: "/scanner", icon: FileSearch },
+  { label: "Honeytrap", path: "/honeytrap", icon: Crosshair },
   { label: "Settings", path: "/settings", icon: Settings },
 ];
 

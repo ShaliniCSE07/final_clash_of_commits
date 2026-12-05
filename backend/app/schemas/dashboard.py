@@ -11,6 +11,16 @@ class MetricComparison(BaseModel):
     label: str
 
 
+class HoneytrapIncidentBrief(BaseModel):
+    incident_uid: str
+    matched_token_name: str
+    severity: str
+    attempted_tool: str
+    decision: str
+    audit_event_uid: Optional[str] = None
+    detected_at: datetime
+
+
 class DashboardOverviewResponse(BaseModel):
     range: str
     overall_status: str
@@ -22,6 +32,10 @@ class DashboardOverviewResponse(BaseModel):
     critical_security_events: int
     successful_executions: int
     failed_executions: int
+    honeytoken_exposure_attempts: int = 0
+    blocked_honeytoken_incidents: int = 0
+    critical_honeytrap_alerts: int = 0
+    latest_honeytrap_incidents: List[HoneytrapIncidentBrief] = []
     total_actions_comparison: MetricComparison
     allowed_actions_comparison: MetricComparison
     blocked_actions_comparison: MetricComparison

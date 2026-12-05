@@ -45,3 +45,25 @@ export async function downloadSettingsExport(target, format = "json") {
   const filename = match ? match[1] : `gatewise_${target}.${format}`;
   return { blob: response.data, filename };
 }
+
+export async function fetchHoneytokens() {
+  const { data } = await api.get("/settings/honeytokens");
+  return data;
+}
+
+export async function createHoneytoken(payload) {
+  const { data } = await api.post("/settings/honeytokens", payload);
+  return data;
+}
+
+export async function toggleHoneytokenStatus(tokenId, isActive) {
+  const { data } = await api.patch(`/settings/honeytokens/${tokenId}`, {
+    is_active: isActive,
+  });
+  return data;
+}
+
+export async function deleteHoneytoken(tokenId) {
+  const { data } = await api.delete(`/settings/honeytokens/${tokenId}`);
+  return data;
+}

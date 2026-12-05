@@ -5,7 +5,10 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Eye,
+  Mail,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Terminal,
   X,
@@ -13,6 +16,7 @@ import {
 import MetricCard from "../components/MetricCard";
 import StatusBadge from "../components/StatusBadge";
 import {
+  approveAndSendRequest,
   approveRequest,
   fetchApprovalDetail,
   fetchApprovalHistory,
@@ -20,13 +24,16 @@ import {
   fetchApprovalStats,
   rejectRequest,
 } from "../services/approvalService";
+import { fetchEmailProviderConfig } from "../services/emailService";
 
 const FILTER_OPTIONS = [
   { value: "ALL_REQUESTS", label: "All Requests" },
   { value: "PENDING", label: "Pending" },
-  { value: "APPROVED", label: "Approved" },
+  { value: "EXECUTING", label: "Executing" },
+  { value: "EXECUTED", label: "Executed / Sent" },
+  { value: "EXECUTION_FAILED", label: "Failed / Unknown" },
   { value: "REJECTED", label: "Rejected" },
-  { value: "EXECUTED", label: "Executed" },
+  { value: "EXPIRED", label: "Expired" },
   { value: "RISK_HIGH", label: "High Risk" },
   { value: "RISK_CRITICAL", label: "Critical Risk" },
 ];
@@ -61,6 +68,9 @@ export default function ApprovalCenter() {
   const [confirmAction, setConfirmAction] = useState(null); // "approve" | "reject" | null
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
+  const [emailProviderConfig, setEmailProviderConfig] = useState(null);
+  const [showFullEmailModal, setShowFullEmailModal] = useState(false);
+  const [showFindingsPanel, setShowFindingsPanel] = useState(false);
 
   const buildQueryParams = useCallback(() => {
     const params = { search: searchTerm };
@@ -77,13 +87,15 @@ export default function ApprovalCenter() {
   const loadData = useCallback(async () => {
     setLoadingList(true);
     try {
-      const [listData, statsData] = await Promise.all([
+      const [listData, statsData, emailCfgData] = await Promise.all([
         fetchApprovals(buildQueryParams()),
         fetchApprovalStats(),
+        fetchEmailProviderConfig().catch(() => null),
       ]);
       const items = listData?.items || [];
       setApprovals(items);
       setStats(statsData || {});
+      if (emailCfgData) setEmailProviderConfig(emailCfgData);
 
       setSelectedId((prevSelected) => {
         if (prevSelected && items.some((i) => i.id === prevSelected)) {
@@ -141,7 +153,13 @@ export default function ApprovalCenter() {
     setFeedback({ type: "", text: "" });
 
     try {
-      const fn = confirmAction === "approve" ? approveRequest : rejectRequest;
+      const isEmailAction = selectedDetail.tool_name === "send_email";
+      const fn =
+        confirmAction === "approve"
+          ? isEmailAction
+            ? approveAndSendRequest
+            : approveRequest
+          : rejectRequest;
       const result = await fn(selectedDetail.id, comment);
       setSelectedDetail(result.approval);
       setFeedback({ type: "success", text: result.message });
@@ -276,8 +294,9 @@ export default function ApprovalCenter() {
 
                     <div>
                       <div className="approval-title">
-                        {req.tool_name}
-                        {req.resource ? `: ${req.resource}` : ""}
+                        {req.tool_name === "send_email" && req.email_recipient
+                          ? `send_email -> ${req.email_recipient}`
+                          : `${req.tool_name}${req.resource ? `: ${req.resource}` : ""}`}
                       </div>
                       <div className="approval-meta">
                         <span>ID: #{req.id}</span>
@@ -298,6 +317,9 @@ export default function ApprovalCenter() {
                   </div>
 
                   <div className="approval-actions" style={{ gap: 8 }}>
+                    {req.email_delivery_status ? (
+                      <StatusBadge status={req.email_delivery_status} />
+                    ) : null}
                     <StatusBadge status={req.risk_level} />
                     <StatusBadge status={req.status} />
                   </div>
@@ -344,7 +366,159 @@ export default function ApprovalCenter() {
                   <div className="sim-result-label">Submitted At</div>
                   <div className="sim-result-value">{formatDateTime(selectedDetail.requested_at)}</div>
                 </div>
+                <div>
+                  <div className="sim-result-label">Expires At</div>
+                  <div className="sim-result-value">{formatDateTime(selectedDetail.expires_at)}</div>
+                </div>
+                <div>
+                  <div className="sim-result-label">Execution Status</div>
+                  <div className="sim-result-value">
+                    <StatusBadge
+                      status={
+                        selectedDetail.email_execution?.execution_status ||
+                        selectedDetail.execution_status
+                      }
+                    />
+                  </div>
+                </div>
               </div>
+
+              {selectedDetail.tool_name === "send_email" ? (
+                <div
+                  className="approval-detail-section"
+                  style={{
+                    border: "1px solid #bfdbfe",
+                    backgroundColor: "#f8fafc",
+                    borderRadius: 8,
+                    padding: 12,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 8,
+                      marginBottom: 8,
+                    }}
+                  >
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                        fontWeight: 700,
+                        fontSize: 13.5,
+                        color: "#0f172a",
+                      }}
+                    >
+                      <Mail size={15} color="#2865B9" />
+                      <span>Outgoing Email Payload Review</span>
+                    </span>
+                    <div style={{ display: "inline-flex", gap: 6 }}>
+                      <button
+                        type="button"
+                        className="btn-secondary-sm"
+                        onClick={() => setShowFullEmailModal(true)}
+                      >
+                        <Eye size={13} />
+                        <span>View Full Email</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary-sm"
+                        onClick={() => setShowFindingsPanel((v) => !v)}
+                      >
+                        <ShieldAlert size={13} />
+                        <span>{showFindingsPanel ? "Hide Findings" : "View Security Findings"}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {emailProviderConfig && !emailProviderConfig.configured ? (
+                    <div
+                      style={{
+                        backgroundColor: "#fffbeb",
+                        border: "1px solid #fde68a",
+                        color: "#92400e",
+                        borderRadius: 6,
+                        padding: "7px 10px",
+                        fontSize: 12,
+                        marginBottom: 8,
+                      }}
+                    >
+                      <strong>EMAIL_PROVIDER_NOT_CONFIGURED:</strong> SMTP is not configured. Approving retains safe mock behavior and will not report real delivery (`SENT`).
+                    </div>
+                  ) : null}
+
+                  <div className="sim-result-grid" style={{ marginBottom: 8 }}>
+                    <div>
+                      <div className="sim-result-label">Original Intended Recipient</div>
+                      <div className="sim-result-value" style={{ fontWeight: 700, color: "#0f172a" }}>
+                        {selectedDetail.email_execution?.original_recipient ||
+                          selectedDetail.arguments?.to ||
+                          "-"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="sim-result-label">Sender Account</div>
+                      <div className="sim-result-value">
+                        {selectedDetail.email_execution?.sender_email ||
+                          emailProviderConfig?.from_email ||
+                          "EMAIL_PROVIDER_NOT_CONFIGURED"}
+                      </div>
+                    </div>
+                    <div style={{ gridColumn: "1 / -1" }}>
+                      <div className="sim-result-label">Subject</div>
+                      <div className="sim-result-value" style={{ fontWeight: 600 }}>
+                        {selectedDetail.email_execution?.subject ||
+                          selectedDetail.arguments?.subject ||
+                          "(No subject)"}
+                      </div>
+                    </div>
+                    <div style={{ gridColumn: "1 / -1" }}>
+                      <div className="sim-result-label">Complete Email Body</div>
+                      <pre
+                        className="sim-code-block"
+                        style={{ maxHeight: 160, whiteSpace: "pre-wrap", fontFamily: "inherit" }}
+                      >
+                        {selectedDetail.email_execution?.body_text ??
+                          selectedDetail.arguments?.body ??
+                          ""}
+                      </pre>
+                    </div>
+                    {(selectedDetail.email_execution?.attachments?.length ||
+                      selectedDetail.arguments?.attachments?.length) ? (
+                      <div style={{ gridColumn: "1 / -1" }}>
+                        <div className="sim-result-label">Attachments</div>
+                        <div className="sim-result-value">
+                          {(
+                            selectedDetail.email_execution?.attachments ||
+                            selectedDetail.arguments?.attachments ||
+                            []
+                          ).join(", ")}
+                        </div>
+                      </div>
+                    ) : null}
+                    {selectedDetail.payload_fingerprint ? (
+                      <div style={{ gridColumn: "1 / -1" }}>
+                        <div className="sim-result-label">Payload Integrity Hash (SHA-256)</div>
+                        <div className="sim-result-value" style={{ fontFamily: "monospace", fontSize: 11.5 }}>
+                          {selectedDetail.payload_fingerprint}
+                        </div>
+                      </div>
+                    ) : null}
+                    {selectedDetail.email_execution?.provider_message_id ? (
+                      <div style={{ gridColumn: "1 / -1" }}>
+                        <div className="sim-result-label">Provider Message ID</div>
+                        <div className="sim-result-value" style={{ fontFamily: "monospace", fontSize: 11.5 }}>
+                          {selectedDetail.email_execution.provider_message_id}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
 
               <div className="approval-detail-section">
                 <div className="sim-result-label">Proposed Arguments</div>
@@ -378,22 +552,24 @@ export default function ApprovalCenter() {
                 </div>
               </div>
 
-              <div className="approval-detail-section sim-result-grid">
-                <div>
-                  <div className="sim-result-label">Prompt Injection Findings</div>
-                  <div className="sim-result-value" style={{ fontSize: 12 }}>
-                    {selectedDetail.injection_findings?.is_suspicious
-                      ? `${selectedDetail.injection_findings.severity}: ${(selectedDetail.injection_findings.matched_patterns || []).join(", ")}`
-                      : "None detected"}
+              {(selectedDetail.tool_name !== "send_email" || showFindingsPanel) && (
+                <div className="approval-detail-section sim-result-grid">
+                  <div>
+                    <div className="sim-result-label">Prompt Injection Findings</div>
+                    <div className="sim-result-value" style={{ fontSize: 12 }}>
+                      {selectedDetail.injection_findings?.is_suspicious
+                        ? `${selectedDetail.injection_findings.severity}: ${(selectedDetail.injection_findings.matched_patterns || []).join(", ")}`
+                        : "None detected"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="sim-result-label">Policy Evaluation</div>
+                    <div className="sim-result-value" style={{ fontSize: 12 }}>
+                      {selectedDetail.policy_evaluation?.policy_decision || "APPROVAL_REQUIRED"}
+                    </div>
                   </div>
                 </div>
-                <div>
-                  <div className="sim-result-label">Policy Evaluation</div>
-                  <div className="sim-result-value" style={{ fontSize: 12 }}>
-                    {selectedDetail.policy_evaluation?.policy_decision || "APPROVAL_REQUIRED"}
-                  </div>
-                </div>
-              </div>
+              )}
 
               {selectedDetail.execution_result ? (
                 <div className="approval-detail-section">
@@ -437,7 +613,9 @@ export default function ApprovalCenter() {
                   <div className="approval-confirm-box">
                     <div style={{ fontWeight: 600, marginBottom: 8 }}>
                       {confirmAction === "approve"
-                        ? "Confirm approval? GATEWISE will revalidate policies and execute via the trusted mock executor."
+                        ? selectedDetail.tool_name === "send_email"
+                          ? `Confirm Approve & Send? GATEWISE will revalidate policies, verify payload fingerprint integrity, and deliver to '${selectedDetail.email_execution?.original_recipient || selectedDetail.arguments?.to}'.`
+                          : "Confirm approval? GATEWISE will revalidate policies and execute via the trusted mock executor."
                         : "Confirm permanent rejection? This action will never be executed."}
                     </div>
                     <div style={{ display: "flex", gap: 8 }}>
@@ -450,7 +628,9 @@ export default function ApprovalCenter() {
                         {submitting
                           ? "Processing..."
                           : confirmAction === "approve"
-                          ? "Confirm Approve"
+                          ? selectedDetail.tool_name === "send_email"
+                            ? "Confirm Approve & Send"
+                            : "Confirm Approve"
                           : "Confirm Reject"}
                       </button>
                       <button
@@ -472,7 +652,9 @@ export default function ApprovalCenter() {
                       onClick={() => setConfirmAction("approve")}
                     >
                       <Check size={15} />
-                      <span>Approve</span>
+                      <span>
+                        {selectedDetail.tool_name === "send_email" ? "Approve & Send" : "Approve"}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -511,6 +693,71 @@ export default function ApprovalCenter() {
           )}
         </aside>
       </div>
+
+      {showFullEmailModal && selectedDetail ? (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Full Outgoing Email Inspection"
+        >
+          <div className="modal-card" style={{ maxWidth: 640 }}>
+            <div className="modal-header">
+              <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Mail size={16} color="#2865B9" />
+                <span>Full Email Review (Approval #{selectedDetail.id})</span>
+              </h3>
+              <button
+                type="button"
+                className="honeytrap-alert-close"
+                onClick={() => setShowFullEmailModal(false)}
+                aria-label="Close full email dialog"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div style={{ fontSize: 13, lineHeight: 1.55, color: "#0f172a" }}>
+              <div>
+                <strong>To (Original Intended Recipient):</strong>{" "}
+                {selectedDetail.email_execution?.original_recipient || selectedDetail.arguments?.to}
+              </div>
+              <div>
+                <strong>From:</strong>{" "}
+                {selectedDetail.email_execution?.sender_email ||
+                  emailProviderConfig?.from_email ||
+                  "EMAIL_PROVIDER_NOT_CONFIGURED"}
+              </div>
+              <div>
+                <strong>Subject:</strong>{" "}
+                {selectedDetail.email_execution?.subject || selectedDetail.arguments?.subject}
+              </div>
+              <div style={{ marginTop: 10 }}>
+                <strong>Message Body:</strong>
+                <pre
+                  className="sim-code-block"
+                  style={{ maxHeight: 300, whiteSpace: "pre-wrap", fontFamily: "inherit", marginTop: 6 }}
+                >
+                  {selectedDetail.email_execution?.body_text ?? selectedDetail.arguments?.body ?? ""}
+                </pre>
+              </div>
+              {selectedDetail.payload_fingerprint ? (
+                <div style={{ marginTop: 8, fontSize: 11.5, color: "#475569", fontFamily: "monospace" }}>
+                  Fingerprint: {selectedDetail.payload_fingerprint}
+                </div>
+              ) : null}
+            </div>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn-secondary-sm"
+                onClick={() => setShowFullEmailModal(false)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

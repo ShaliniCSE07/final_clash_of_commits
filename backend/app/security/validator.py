@@ -35,6 +35,7 @@ SENSITIVE_KEY_MARKERS = (
 )
 
 EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+ATTACHMENT_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,254}$")
 
 
 @dataclass
@@ -192,11 +193,38 @@ def validate_tool_action(tool_name: str, arguments: Dict[str, Any]) -> Validatio
         if body_err:
             errors.append(body_err)
 
-        if "attachments" in arguments and arguments["attachments"] is not None:
-            if not isinstance(arguments["attachments"], list) or not all(
-                isinstance(item, str) and item.strip() for item in arguments["attachments"]
-            ):
-                errors.append("Argument 'attachments' must be a list of non-empty strings")
+        att_val = arguments.get("attachments")
+        if att_val is None:
+            normalized["attachments"] = []
+        elif not isinstance(att_val, list):
+            errors.append("Argument 'attachments' must be a list of relative filenames")
+        else:
+            cleaned_attachments: List[str] = []
+            for item in att_val:
+                if not isinstance(item, str):
+                    errors.append("Argument 'attachments' must contain only filename strings")
+                    break
+                if "\x00" in item or "\r" in item or "\n" in item:
+                    errors.append("Attachment filename contains illegal control character or null byte")
+                    break
+                stripped_item = item.strip()
+                if not stripped_item:
+                    errors.append("Argument 'attachments' must not contain empty filenames")
+                    break
+                if (
+                    ".." in stripped_item
+                    or "/" in stripped_item
+                    or "\\" in stripped_item
+                    or ":" in stripped_item
+                    or not ATTACHMENT_FILENAME_RE.match(stripped_item)
+                ):
+                    errors.append(
+                        f"Invalid or unsafe attachment filename '{stripped_item}'; only relative workspace filenames are allowed"
+                    )
+                    break
+                cleaned_attachments.append(stripped_item)
+            else:
+                normalized["attachments"] = cleaned_attachments
 
     elif clean_tool == "database_query":
         allowed_keys = {"query"}

@@ -448,7 +448,9 @@ export default function AuditTrail() {
                       <td>
                         <StatusBadge status={row.decision} />
                       </td>
-                      <td>{row.execution_status}</td>
+                      <td>
+                        <StatusBadge status={row.execution_status} />
+                      </td>
                     </tr>
                   );
                 })

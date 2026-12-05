@@ -37,6 +37,13 @@ function decisionToBadge(decision) {
 function formatExecutionLabel(execStatus) {
   if (execStatus === "ALLOWED_AND_EXECUTED") return "ALLOWED AND EXECUTED";
   if (execStatus === "PENDING_APPROVAL") return "PENDING APPROVAL";
+  if (execStatus === "EXECUTING") return "EXECUTING";
+  if (execStatus === "SENT") return "SENT";
+  if (execStatus === "DELIVERY_UNKNOWN") return "DELIVERY UNKNOWN";
+  if (execStatus === "FAILED") return "FAILED";
+  if (execStatus === "EMAIL_PROVIDER_NOT_CONFIGURED") return "EMAIL PROVIDER NOT CONFIGURED";
+  if (execStatus === "APPROVED") return "APPROVED";
+  if (execStatus === "REJECTED") return "REJECTED";
   if (execStatus === "BLOCKED") return "BLOCKED";
   return "NOT EXECUTED";
 }
@@ -192,6 +199,7 @@ export default function AIAssistant() {
           execution_status: res.execution_status,
           execution_result: res.execution_result,
           injection_detected: res.injection_detected,
+          base64_analysis: res.base64_analysis || null,
         },
       ]);
 
@@ -340,10 +348,16 @@ export default function AIAssistant() {
                               {msg.execution_status ? (
                                 <span
                                   className={`status-badge ${
-                                    msg.execution_status === "ALLOWED_AND_EXECUTED"
+                                    msg.execution_status === "ALLOWED_AND_EXECUTED" ||
+                                    msg.execution_status === "SENT" ||
+                                    msg.execution_status === "APPROVED"
                                       ? "allowed"
-                                      : msg.execution_status === "PENDING_APPROVAL" || msg.security_decision === "ALLOW"
+                                      : msg.execution_status === "PENDING_APPROVAL" ||
+                                        msg.execution_status === "EXECUTING" ||
+                                        msg.execution_status === "DELIVERY_UNKNOWN"
                                       ? "pending"
+                                      : msg.execution_status === "EMAIL_PROVIDER_NOT_CONFIGURED"
+                                      ? "expired"
                                       : "blocked"
                                   }`}
                                 >
@@ -385,12 +399,72 @@ export default function AIAssistant() {
                               </div>
                             ) : null}
 
-                            {msg.execution_status === "ALLOWED_AND_EXECUTED" && msg.execution_result ? (
+                            {(msg.execution_status === "ALLOWED_AND_EXECUTED" || msg.execution_status === "SENT") &&
+                            msg.execution_result ? (
                               <div style={{ gridColumn: "1 / -1" }}>
                                 <div className="sim-result-label">Execution Result</div>
                                 <pre className="sim-code-block">
                                   {JSON.stringify(msg.execution_result, null, 2)}
                                 </pre>
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {msg.base64_analysis?.base64_detected ? (
+                        <div className="tool-action-card" style={{ marginTop: 8 }}>
+                          <div className="tool-action-card-header">
+                            <span style={{ fontWeight: 600, fontSize: 12.5 }}>
+                              Base64 Detected ({msg.base64_analysis.encoding_type} • Depth {msg.base64_analysis.decoding_depth})
+                            </span>
+                            <div style={{ display: "inline-flex", gap: 6 }}>
+                              {msg.security_decision ? (
+                                <StatusBadge status={decisionToBadge(msg.security_decision)} />
+                              ) : null}
+                              {msg.risk_score !== undefined && msg.risk_score !== null ? (
+                                <span className="sim-cat-pill">Risk {msg.risk_score}/100</span>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          <div className="tool-action-meta-grid">
+                            <div>
+                              <div className="sim-result-label">Decoding Status</div>
+                              <div className="sim-result-value">
+                                {msg.base64_analysis.scan_errors?.length
+                                  ? msg.base64_analysis.scan_errors.join("; ")
+                                  : `Decoded (${msg.base64_analysis.masked_segments?.length || 0} segment)`}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="sim-result-label">Threat Categories</div>
+                              <div className="sim-result-value">
+                                {msg.base64_analysis.detected_threat_categories?.length
+                                  ? msg.base64_analysis.detected_threat_categories.join(", ")
+                                  : "None detected (Harmless text)"}
+                              </div>
+                            </div>
+                            {msg.base64_analysis.honeytoken_detected ? (
+                              <div style={{ gridColumn: "1 / -1", color: "#9b1c28", fontWeight: 600, fontSize: 12 }}>
+                                Honeytoken Alert:{" "}
+                                {(msg.base64_analysis.honeytoken_hits || [])
+                                  .map((h) => `${h.name} (${h.masked_preview})`)
+                                  .join(", ")}
+                              </div>
+                            ) : null}
+                            {msg.base64_analysis.decoded_content_preview ? (
+                              <div style={{ gridColumn: "1 / -1" }}>
+                                <div className="sim-result-label">Safe Redacted Decoded Preview</div>
+                                <pre className="sim-code-block">
+                                  {msg.base64_analysis.decoded_content_preview}
+                                </pre>
+                              </div>
+                            ) : null}
+                            {msg.decision_reason ? (
+                              <div style={{ gridColumn: "1 / -1" }}>
+                                <div className="sim-result-label">Explanation</div>
+                                <div className="sim-result-value">{msg.decision_reason}</div>
                               </div>
                             ) : null}
                           </div>

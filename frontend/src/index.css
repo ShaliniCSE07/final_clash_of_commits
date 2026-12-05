@@ -2584,3 +2584,342 @@ textarea {
   border-radius: 7px;
   padding: 10px 12px;
 }
+
+
+/* ==================================================
+   Honeytrap Security Center
+   ================================================== */
+.honeytrap-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.honeytrap-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  background-color: #ffffff;
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  color: #475569;
+  margin-bottom: 16px;
+}
+
+.honeytrap-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.honeytrap-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 15px;
+  border-radius: 8px;
+  border: 1px solid #d5dce6;
+  background-color: #ffffff;
+  color: #334155;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.honeytrap-tab-btn:hover {
+  background-color: #f8fafc;
+}
+
+.honeytrap-tab-btn.active {
+  background-color: var(--primary-blue, #1d4ed8);
+  border-color: var(--primary-blue, #1d4ed8);
+  color: #ffffff;
+}
+
+.honeytrap-tokens-layout {
+  display: grid;
+  grid-template-columns: minmax(320px, 410px) 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+@media (max-width: 1080px) {
+  .honeytrap-tokens-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.honeytrap-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.honeytrap-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.honeytrap-help-text {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #64748b;
+}
+
+.honeytrap-form {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.honeytrap-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.honeytrap-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.honeytrap-field input,
+.honeytrap-field select,
+.honeytrap-field textarea {
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  padding: 8px 10px;
+  font-size: 13px;
+  color: #0f172a;
+  background-color: #ffffff;
+  font-family: inherit;
+}
+
+.honeytrap-field input:focus,
+.honeytrap-field select:focus,
+.honeytrap-field textarea:focus {
+  outline: none;
+  border-color: var(--primary-blue, #2563eb);
+}
+
+.honeytrap-secret-reveal {
+  border: 1px solid #f59e0b;
+  background-color: #fffbeb;
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.honeytrap-secret-reveal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.honeytrap-secret-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  background-color: #0f172a;
+  color: #fef08a;
+  border-radius: 7px;
+  padding: 10px 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.honeytrap-alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.honeytrap-alert.success {
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.honeytrap-alert.error {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+}
+
+.honeytrap-alert-close {
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: inherit;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+}
+
+.honeytrap-placements-list {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.honeytrap-placement-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 7px;
+  padding: 9px 11px;
+}
+
+.honeytrap-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btn-secondary-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1e293b;
+  background-color: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.btn-secondary-sm:hover:not(:disabled) {
+  background-color: #e2e8f0;
+}
+
+.btn-danger-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.btn-danger-ghost:hover:not(:disabled) {
+  background-color: #fee2e2;
+}
+
+.honeytrap-empty-state {
+  text-align: center;
+  padding: 28px 14px;
+  color: #64748b;
+  font-size: 13.5px;
+}
+
+.honeytrap-empty-inline {
+  font-size: 12.5px;
+  color: #64748b;
+  padding: 8px 0;
+}
+
+.table-scroll-wrap {
+  overflow-x: auto;
+}
+
+.honeytrap-timeline-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0 0 0 12px;
+  border-left: 2px solid #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.honeytrap-timeline-item {
+  position: relative;
+  padding-left: 8px;
+}
+
+.honeytrap-timeline-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #0f172a;
+}
+
+.honeytrap-timeline-head span {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.honeytrap-timeline-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  font-size: 11.5px;
+}
+
+.honeytrap-timeline-meta code {
+  background-color: #f1f5f9;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: #334155;
+}
+
+.honeytrap-link-btn {
+  border: none;
+  background: transparent;
+  color: var(--primary-blue, #2563eb);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+}
+
+.honeytrap-timeline-detail {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.45;
+}

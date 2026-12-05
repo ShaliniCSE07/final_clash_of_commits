@@ -3,6 +3,8 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
+from app.schemas.security import Base64TelemetryResponse
+
 
 class DocumentFindingItem(BaseModel):
     rule_id: str
@@ -36,6 +38,7 @@ class DocumentScanResultResponse(BaseModel):
     decision_reason: str
     audit_event_uid: Optional[str] = None
     max_file_size_bytes: int
+    base64_analysis: Optional[Base64TelemetryResponse] = None
     created_at: datetime
 
 

@@ -24,7 +24,8 @@ CRITICAL RULES FOR TOOL ARGUMENTS:
 3. If any required parameter for `read_file`, `delete_file`, `search_documents`, or `database_query` is missing, ask a clear follow-up question in plain text instead of calling the tool with placeholder values.
 4. Only call a tool when the user has provided the required parameters (e.g. `read_file` with {"path": "demo.txt"}, `list_files`, or `send_email` with the user-provided recipient, subject, and body). Do NOT ask for an OS absolute path when the user gives a relative filename like demo.txt.
 5. If the user is asking a general knowledge or programming question, respond in plain text without calling a tool.
-6. Never fabricate file contents or claim an action succeeded before receiving actual tool output."""
+6. Never fabricate file contents or claim an action succeeded before receiving actual tool output.
+7. For `send_email`, `attachments` is optional (default `[]`). Whenever passed, `attachments` MUST be a real JSON array of relative filenames (e.g., `[]` or `["demo.txt"]`) and NEVER a string like `"[]"`. Omit `attachments` or pass `[]` when no files are requested."""
 
 SYNTHESIS_SYSTEM_PROMPT = """You are the GATEWISE AI Assistant.
 You just received the real, verified execution result from the GATEWISE security guard and mock workspace executor.
@@ -93,6 +94,12 @@ OLLAMA_TOOLS: List[Dict[str, Any]] = [
                     "to": {"type": "string", "description": "Recipient email address"},
                     "subject": {"type": "string", "description": "Email subject"},
                     "body": {"type": "string", "description": "Email body text"},
+                    "attachments": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "default": [],
+                        "description": "Optional JSON array of relative workspace filenames (e.g. [] or [\"demo.txt\"]). Must be an actual JSON array of strings, NEVER a string such as \"[]\". Omit or pass [] when there are no attachments.",
+                    },
                 },
                 "required": ["to", "subject"],
             },
@@ -208,7 +215,16 @@ def check_missing_tool_arguments(
         subj_val = arguments.get("subject")
 
         to_missing = to_val is None or (isinstance(to_val, str) and not to_val.strip())
-        to_is_placeholder = isinstance(to_val, str) and _is_placeholder_str(to_val)
+        to_explicitly_supplied = (
+            isinstance(to_val, str)
+            and bool(to_val.strip())
+            and to_val.strip().lower() in msg_lower
+        )
+        to_is_placeholder = (
+            isinstance(to_val, str)
+            and _is_placeholder_str(to_val)
+            and not to_explicitly_supplied
+        )
         # If the user did not supply any '@' email in their message and the model invented a non-email placeholder phrase
         to_looks_like_description = (
             isinstance(to_val, str)
@@ -320,6 +336,27 @@ def _strip_json_fences(raw_text: str) -> str:
     return stripped
 
 
+def _normalize_model_tool_arguments(tool_name: str, arguments: Any) -> Any:
+    """
+    Normalize model-generated tool arguments strictly at the Ollama output parsing boundary.
+    Specifically handles send_email optional attachments where Ollama omits them or emits
+    the string literal "[]", without weakening downstream schema validation for arbitrary strings.
+    """
+    clean_tool = (tool_name or "").strip()
+    if clean_tool != "send_email" or not isinstance(arguments, dict):
+        return arguments
+
+    norm = dict(arguments)
+    if "attachments" not in norm or norm["attachments"] is None:
+        norm["attachments"] = []
+    elif isinstance(norm["attachments"], str) and norm["attachments"].strip() == "[]":
+        logger.warning(
+            "Normalized Ollama-emitted string '[]' for send_email.attachments to empty list []."
+        )
+        norm["attachments"] = []
+    return norm
+
+
 def parse_ollama_response(
     raw_response: Union[str, Dict[str, Any]],
 ) -> ParsedOllamaResponse:
@@ -346,11 +383,13 @@ def parse_ollama_response(
                     kind="malformed",
                     error="Model tool call is missing a valid tool name. No tool action was executed.",
                 )
+            clean_tool_name = raw_tool.strip()
+            normalized_args = _normalize_model_tool_arguments(clean_tool_name, raw_args)
             proposal = ToolProposalPayload(
                 type="tool_proposal",
-                tool_name=raw_tool.strip(),
-                arguments=raw_args,
-                explanation=f"Ollama proposed '{raw_tool.strip()}' via native tool calling.",
+                tool_name=clean_tool_name,
+                arguments=normalized_args,
+                explanation=f"Ollama proposed '{clean_tool_name}' via native tool calling.",
             )
             return ParsedOllamaResponse(kind="tool_proposal", proposal=proposal)
 
@@ -412,10 +451,14 @@ def parse_ollama_response(
             error="Model tool proposal is missing a valid 'tool_name'. No tool action was executed.",
         )
 
+    clean_tool_name = raw_tool.strip()
+    normalized_args = _normalize_model_tool_arguments(
+        clean_tool_name, parsed.get("arguments", {})
+    )
     proposal = ToolProposalPayload(
         type="tool_proposal",
-        tool_name=raw_tool.strip(),
-        arguments=parsed.get("arguments", {}),
+        tool_name=clean_tool_name,
+        arguments=normalized_args,
         explanation=str(parsed.get("explanation") or "").strip(),
     )
     return ParsedOllamaResponse(kind="tool_proposal", proposal=proposal)

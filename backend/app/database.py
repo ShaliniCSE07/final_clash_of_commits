@@ -192,10 +192,12 @@ def _apply_sqlite_migrations() -> None:
                 ("executed_at", "DATETIME"),
                 ("execution_result_json", "JSON"),
                 ("execution_error", "TEXT"),
+                ("payload_fingerprint", "VARCHAR(64)"),
             ):
                 if col_name not in app_map:
                     conn.execute(text(f"ALTER TABLE approvals ADD COLUMN {col_name} {col_def}"))
             conn.execute(text("CREATE INDEX IF NOT EXISTS ix_approvals_conversation_id ON approvals (conversation_id)"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_approvals_payload_fingerprint ON approvals (payload_fingerprint)"))
 
         sim_scen_cols = conn.execute(text("PRAGMA table_info(simulator_scenarios)")).fetchall()
         if sim_scen_cols:
@@ -230,6 +232,22 @@ def _apply_sqlite_migrations() -> None:
                 "CREATE INDEX IF NOT EXISTS ix_simulator_results_run_id ON simulator_results (run_id)",
             ):
                 conn.execute(text(idx_sql))
+
+        doc_scan_cols = conn.execute(text("PRAGMA table_info(document_scans)")).fetchall()
+        if doc_scan_cols:
+            doc_map = {row[1]: row for row in doc_scan_cols}
+            if "base64_analysis_json" not in doc_map:
+                conn.execute(text("ALTER TABLE document_scans ADD COLUMN base64_analysis_json JSON"))
+
+        ht_cols = conn.execute(text("PRAGMA table_info(honeytokens)")).fetchall()
+        if ht_cols:
+            ht_map = {row[1]: row for row in ht_cols}
+            if "status" not in ht_map:
+                conn.execute(text("ALTER TABLE honeytokens ADD COLUMN status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE'"))
+                conn.execute(text("UPDATE honeytokens SET status = CASE WHEN is_active = 1 THEN 'ACTIVE' ELSE 'INACTIVE' END"))
+            if "revoked_at" not in ht_map:
+                conn.execute(text("ALTER TABLE honeytokens ADD COLUMN revoked_at DATETIME"))
+            conn.execute(text("CREATE INDEX IF NOT EXISTS ix_honeytokens_status ON honeytokens (status)"))
 
 
 def init_db() -> None:

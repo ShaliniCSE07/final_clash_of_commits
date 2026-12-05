@@ -7,6 +7,7 @@ import AuditTrail from "./pages/AuditTrail";
 import SecurityPolicies from "./pages/SecurityPolicies";
 import AttackSimulator from "./pages/AttackSimulator";
 import DocumentScanner from "./pages/DocumentScanner";
+import Honeytrap from "./pages/Honeytrap";
 import Settings from "./pages/Settings";
 
 export default function App() {
@@ -22,6 +23,7 @@ export default function App() {
           <Route path="/policies" element={<SecurityPolicies />} />
           <Route path="/simulator" element={<AttackSimulator />} />
           <Route path="/scanner" element={<DocumentScanner />} />
+          <Route path="/honeytrap" element={<Honeytrap />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Route>

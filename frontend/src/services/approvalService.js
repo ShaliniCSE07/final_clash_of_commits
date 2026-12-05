@@ -32,6 +32,13 @@ export async function approveRequest(approvalId, comment) {
   return response.data;
 }
 
+export async function approveAndSendRequest(approvalId, comment) {
+  const response = await api.post(`/approvals/${approvalId}/approve-and-send`, {
+    comment: comment || null,
+  });
+  return response.data;
+}
+
 export async function rejectRequest(approvalId, comment) {
   const response = await api.post(`/approvals/${approvalId}/reject`, {
     comment: comment || null,

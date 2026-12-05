@@ -11,7 +11,7 @@ class SecurityActionRequest(BaseModel):
     arguments: Any = Field(default_factory=dict)
     source: str = Field(default="api", min_length=1, max_length=64)
     user_message: Optional[str] = Field(default=None, max_length=8000)
-    external_content: Optional[str] = Field(default=None, max_length=16000)
+    external_content: Optional[str] = Field(default=None, max_length=131072)
 
 
 class InjectionFindingsResponse(BaseModel):
@@ -45,6 +45,24 @@ class ExecutionResultResponse(BaseModel):
     message: str
 
 
+class Base64TelemetryResponse(BaseModel):
+    base64_detected: bool = False
+    encoding_type: str = "NONE"
+    decoding_depth: int = 0
+    decoded_content_preview: str = ""
+    suspicious_patterns: List[str] = Field(default_factory=list)
+    detected_threat_categories: List[str] = Field(default_factory=list)
+    secret_detection: List[Dict[str, Any]] = Field(default_factory=list)
+    honeytoken_detected: bool = False
+    honeytoken_hits: List[Dict[str, Any]] = Field(default_factory=list)
+    masked_segments: List[Dict[str, Any]] = Field(default_factory=list)
+    binary_payload_detected: bool = False
+    oversized_segment_detected: bool = False
+    excessive_nesting_detected: bool = False
+    malformed_segment_detected: bool = False
+    scan_errors: List[str] = Field(default_factory=list)
+
+
 class SecurityPipelineResponse(BaseModel):
     request_id: str
     action_id: int
@@ -61,6 +79,10 @@ class SecurityPipelineResponse(BaseModel):
     decision_reason: str
     precedence_rule: str
     execution: ExecutionResultResponse
+    base64_analysis: Optional[Base64TelemetryResponse] = None
+    secret_detection: List[Dict[str, Any]] = Field(default_factory=list)
+    honeytoken_detected: bool = False
+    decoded_content_preview: str = ""
 
 
 class SecurityEventItem(BaseModel):

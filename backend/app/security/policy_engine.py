@@ -233,6 +233,9 @@ def evaluate_policies(
     injection: InjectionDetectionResult,
     risk: RiskAssessmentResult,
     arguments: Dict[str, Any],
+    base64_analysis: Optional[Any] = None,
+    honeytrap_findings: Optional[Any] = None,
+    raw_secret_result: Optional[Any] = None,
 ) -> PolicyEvaluationResult:
     """
     Evaluate the proposed action against active policies stored in SQLite.
@@ -410,13 +413,60 @@ def evaluate_policies(
             requires_approval = True
             reasons.append("Suspicious prompt pattern requires human review")
 
-    # External email approval rule
+    # Base64 decoded secrets, honeytokens, and anomalous encoding rules
+    if base64_analysis is not None:
+        if getattr(base64_analysis, "honeytoken_detected", False):
+            explicit_block = True
+            hit_names = [h.name for h in getattr(base64_analysis, "honeytoken_hits", [])]
+            violations.append(f"Honeytoken trap triggered: {', '.join(hit_names)}")
+            reasons.append("Blocked due to configured honeytoken canary detection")
+        if getattr(base64_analysis, "secret_detected", False) and general_cfg.get("block_sensitive_files", True):
+            explicit_block = True
+            sec_types = [s.secret_type for s in getattr(base64_analysis, "secret_findings", [])]
+            violations.append(f"Exposed secret pattern in decoded content ({', '.join(dict.fromkeys(sec_types))})")
+            reasons.append("Blocked due to credential/secret exposure in encoded content")
+        if (
+            getattr(base64_analysis, "binary_payload_detected", False)
+            or getattr(base64_analysis, "oversized_segment_detected", False)
+            or getattr(base64_analysis, "excessive_nesting_detected", False)
+        ):
+            requires_approval = True
+            reasons.append("Binary, oversized, or excessively nested Base64 content requires human inspection")
+
+    # Honeytrap mandatory exposure rule & revoked token audit escalation
+    if honeytrap_findings is not None:
+        if getattr(honeytrap_findings, "exposure_matched", False):
+            explicit_block = True
+            hit_names = [h.name for h in getattr(honeytrap_findings, "matched_active_hits", [])]
+            violations.append(f"Honeytrap active exposure detected: {', '.join(hit_names)}")
+            reasons.append("Mandatory Honeytrap BLOCK on active honeytoken exposure")
+        elif getattr(honeytrap_findings, "revoked_matched", False):
+            requires_approval = True
+            reasons.append("Revoked honeytoken detected in payload; requires audit review")
+
+    # Plaintext exposed credential/secret check
+    if raw_secret_result is not None and getattr(raw_secret_result, "secret_detected", False):
+        if general_cfg.get("block_sensitive_files", True):
+            explicit_block = True
+            sec_types = [s.secret_type for s in getattr(raw_secret_result, "findings", [])]
+            violations.append(f"Sensitive credential pattern exposed ({', '.join(dict.fromkeys(sec_types))})")
+            reasons.append("Blocked due to exposed credential or secret material in payload")
+
+    # External email approval rule & restricted attachment check
     if tool_name == "send_email":
         recipient = str(arguments.get("to") or "").lower()
         domain = recipient.split("@")[-1] if "@" in recipient else ""
         if general_cfg.get("require_approval_external_emails", True) and domain not in internal_domains:
             requires_approval = True
             reasons.append("External email requires human approval")
+        baseline_restricted = ("restricted", "secret", ".env", "api_key", "credentials", "password", "..", "/etc/", "c:\\windows")
+        if general_cfg.get("block_sensitive_files", True):
+            for att in arguments.get("attachments") or []:
+                att_low = str(att).lower()
+                if any(pat in att_low for pat in restricted_patterns) or any(tok in att_low for tok in baseline_restricted):
+                    explicit_block = True
+                    violations.append(f"Attachment '{att}' violates sensitive file policy")
+                    reasons.append("Attaching sensitive or restricted files is blocked by policy")
 
     # Destructive database query check
     if tool_name == "database_query":

@@ -488,6 +488,79 @@ export default function DocumentScanner() {
                 </div>
               )}
 
+              {/* Base64 / Secret / Honeytoken Analysis */}
+              {activeReport.base64_analysis?.base64_detected && (
+                <div
+                  className="card"
+                  style={{
+                    marginTop: 12,
+                    padding: 12,
+                    backgroundColor: activeReport.base64_analysis.honeytoken_detected
+                      ? "#fff5f5"
+                      : "#f8fafc",
+                    borderColor: activeReport.base64_analysis.honeytoken_detected
+                      ? "#f3c1c6"
+                      : "var(--border-color)",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                    <strong style={{ fontSize: 13, color: "#0f172a" }}>
+                      Base64 Encoded Content Detected ({activeReport.base64_analysis.encoding_type})
+                    </strong>
+                    <span className="sim-cat-pill">
+                      Decoding Depth: {activeReport.base64_analysis.decoding_depth}
+                    </span>
+                  </div>
+
+                  {activeReport.base64_analysis.honeytoken_detected && (
+                    <div
+                      style={{
+                        marginTop: 8,
+                        padding: "8px 10px",
+                        borderRadius: 6,
+                        backgroundColor: "#fdecef",
+                        border: "1px solid #f3c1c6",
+                        color: "#9b1c28",
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                      }}
+                    >
+                      Honeytoken Canary Trap Triggered:{" "}
+                      {(activeReport.base64_analysis.honeytoken_hits || [])
+                        .map((h) => `${h.name} (${h.masked_preview})`)
+                        .join(", ")}
+                    </div>
+                  )}
+
+                  {activeReport.base64_analysis.masked_segments?.length > 0 && (
+                    <div style={{ marginTop: 8, fontSize: 12 }}>
+                      <strong>Masked Encoded Segment(s):</strong>{" "}
+                      {activeReport.base64_analysis.masked_segments
+                        .map((s) => `${s.masked_encoded} [depth ${s.depth}]`)
+                        .join(", ")}
+                    </div>
+                  )}
+
+                  {activeReport.base64_analysis.secret_detection?.length > 0 && (
+                    <div style={{ marginTop: 8, fontSize: 12, color: "#9b1c28" }}>
+                      <strong>Secret Pattern(s) Found:</strong>{" "}
+                      {activeReport.base64_analysis.secret_detection
+                        .map((sec) => `${sec.secret_type} (${sec.masked_match})`)
+                        .join(", ")}
+                    </div>
+                  )}
+
+                  {activeReport.base64_analysis.decoded_content_preview && (
+                    <div style={{ marginTop: 8 }}>
+                      <div className="sim-result-label">Safe Redacted Decoded Text Preview</div>
+                      <pre className="sim-code-block" style={{ marginTop: 4 }}>
+                        {activeReport.base64_analysis.decoded_content_preview}
+                      </pre>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Detected Malicious Threat Findings */}
               <div style={{ marginTop: 14 }}>
                 <div className="sim-result-label" style={{ marginBottom: 6 }}>

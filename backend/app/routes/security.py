@@ -22,6 +22,7 @@ from app.schemas.security import (
     SecurityPipelineResponse,
     SecurityStatsResponse,
 )
+from app.security.base64_telemetry import serialize_base64_analysis
 from app.security.pipeline import PipelineResult, run_security_pipeline
 from app.security.validator import redact_sensitive_data
 
@@ -32,6 +33,7 @@ def _to_pipeline_response(result: PipelineResult, raw_arguments: dict) -> Securi
     sanitized_args = redact_sensitive_data(raw_arguments)
     if not isinstance(sanitized_args, dict):
         sanitized_args = {}
+    b64_tel = serialize_base64_analysis(result.base64_analysis)
 
     return SecurityPipelineResponse(
         request_id=result.request_id,
@@ -72,6 +74,10 @@ def _to_pipeline_response(result: PipelineResult, raw_arguments: dict) -> Securi
             output=result.execution.output,
             message=result.execution.message,
         ),
+        base64_analysis=b64_tel,
+        secret_detection=b64_tel.secret_detection if b64_tel else [],
+        honeytoken_detected=b64_tel.honeytoken_detected if b64_tel else False,
+        decoded_content_preview=b64_tel.decoded_content_preview if b64_tel else "",
     )
 
 

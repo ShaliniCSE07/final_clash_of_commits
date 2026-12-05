@@ -47,6 +47,7 @@ class Approval(Base):
     expires_at = Column(DateTime(timezone=True), nullable=True)
     execution_result_json = Column(JSON, nullable=True)
     execution_error = Column(Text, nullable=True)
+    payload_fingerprint = Column(String(64), nullable=True, index=True)
 
     action = relationship("ToolAction", back_populates="approval")
     reviewer = relationship(

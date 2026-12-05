@@ -23,10 +23,14 @@ from app.schemas.ai import (
     MessageItem,
     ProposedActionDetail,
 )
+from app.security.base64_engine import inspect_base64_content
+from app.security.base64_telemetry import emit_base64_audit_events, serialize_base64_analysis
 from app.security.pipeline import run_security_pipeline
+from app.security.policy_engine import load_active_sensitivity
 from app.security.prompt_injection import detect_prompt_injection
 from app.security.validator import redact_sensitive_data
 from app.services.audit_service import log_audit_event
+from app.services.honeytrap_service import inspect_honeytrap_action, persist_honeytrap_records
 from app.services.ollama_service import (
     OllamaServiceError,
     chat_with_ollama,
@@ -133,13 +137,24 @@ def _get_owned_conversation(
     return conv
 
 
-def _map_execution_status(decision: str, executed: bool) -> str:
+def _map_execution_status(
+    decision: str,
+    executed: bool,
+    raw_exec_status: Optional[str] = None,
+    tool_name: Optional[str] = None,
+    email_provider_status: Optional[str] = None,
+) -> str:
+    if tool_name == "send_email" and email_provider_status:
+        if email_provider_status in ("SENT", "DELIVERY_UNKNOWN", "FAILED", "EMAIL_PROVIDER_NOT_CONFIGURED"):
+            return email_provider_status
     if decision == "ALLOW" and executed:
         return "ALLOWED_AND_EXECUTED"
     if decision == "APPROVAL_REQUIRED":
         return "PENDING_APPROVAL"
     if decision == "BLOCK":
         return "BLOCKED"
+    if raw_exec_status == "DELIVERY_UNKNOWN":
+        return "DELIVERY_UNKNOWN"
     return "NOT_EXECUTED"
 
 
@@ -150,7 +165,25 @@ def _format_tool_assistant_reply(
     execution_output: Any,
     executed: bool,
     execution_message: str = "",
+    email_provider_status: Optional[str] = None,
 ) -> str:
+    if tool_name == "send_email":
+        if decision == "APPROVAL_REQUIRED":
+            return "Your email is ready for review. Please approve it in the Approval Center before it is sent."
+        if decision == "BLOCK":
+            return f"Action '{tool_name}' was blocked by GATEWISE security policy. Reason: {reason}"
+        if decision == "ALLOW":
+            if email_provider_status == "SENT":
+                return (
+                    "Your email was successfully accepted by the configured email provider.\n"
+                    + (json.dumps(execution_output, indent=2) if execution_output else "")
+                ).strip()
+            if email_provider_status == "EMAIL_PROVIDER_NOT_CONFIGURED":
+                return "Email sending is not configured. No real email was sent."
+            if email_provider_status == "DELIVERY_UNKNOWN":
+                return f"Email delivery outcome is uncertain and will not be retried automatically: {execution_message}"
+            return f"Email execution failed: {execution_message or reason}"
+
     if decision == "ALLOW" and executed:
         output_preview = (
             json.dumps(execution_output, indent=2)
@@ -385,12 +418,20 @@ async def ai_chat(
         proposal = parsed.proposal
         raw_args = proposal.arguments if isinstance(proposal.arguments, dict) else {"_raw": proposal.arguments}
 
+        sensitivity = load_active_sensitivity(db)
+        b64_pre = inspect_base64_content(
+            db=db,
+            texts=[payload.message, proposal.tool_name, *(str(v) for v in raw_args.values())],
+            sensitivity=sensitivity,
+        )
         pre_injection = detect_prompt_injection(
             user_message=payload.message,
             tool_name=proposal.tool_name,
             arguments=raw_args,
+            sensitivity=sensitivity,
+            decoded_texts=b64_pre.all_decoded_texts,
         )
-        if not pre_injection.is_suspicious:
+        if not pre_injection.is_suspicious and not b64_pre.secret_detected and not b64_pre.honeytoken_detected:
             clarification = check_missing_tool_arguments(
                 tool_name=proposal.tool_name,
                 arguments=proposal.arguments,
@@ -469,11 +510,15 @@ async def ai_chat(
 
         final_decision = pipeline_result.decision.decision
         exec_status = _map_execution_status(
-            final_decision, pipeline_result.execution.executed
+            final_decision,
+            pipeline_result.execution.executed,
+            raw_exec_status=pipeline_result.execution.status,
+            tool_name=pipeline_result.validation.tool_name,
+            email_provider_status=pipeline_result.email_provider_status,
         )
 
         synthesized_text: Optional[str] = None
-        if final_decision == "ALLOW":
+        if final_decision == "ALLOW" and pipeline_result.validation.tool_name != "send_email":
             synthesized_text = await synthesize_tool_result_with_ollama(
                 history_messages=history_messages,
                 user_message=payload.message,
@@ -494,6 +539,7 @@ async def ai_chat(
             execution_output=pipeline_result.execution.output,
             executed=pipeline_result.execution.executed,
             execution_message=pipeline_result.execution.message,
+            email_provider_status=pipeline_result.email_provider_status,
         )
 
         log_audit_event(
@@ -541,29 +587,88 @@ async def ai_chat(
             execution_status=exec_status,
             execution_result=pipeline_result.execution.output if pipeline_result.execution.executed else None,
             injection_detected=pipeline_result.injection.is_suspicious,
+            base64_analysis=serialize_base64_analysis(pipeline_result.base64_analysis),
         )
 
-    # Case 3: Normal conversational response — still verify deterministic prompt injection detector on user message
-    injection = detect_prompt_injection(user_message=payload.message)
-    if injection.is_suspicious:
+    # Case 3: Normal conversational response — verify Base64, secrets, honeytokens & prompt injection on user message
+    sensitivity = load_active_sensitivity(db)
+    b64_conv = inspect_base64_content(db=db, texts=[payload.message], sensitivity=sensitivity)
+    b64_conv_tel = serialize_base64_analysis(b64_conv)
+    ht_conv = inspect_honeytrap_action(
+        db=db,
+        tool_name="ollama_chat",
+        arguments={},
+        user_message=payload.message,
+        base64_analysis=b64_conv,
+    )
+    injection = detect_prompt_injection(
+        user_message=payload.message,
+        sensitivity=sensitivity,
+        decoded_texts=b64_conv.all_decoded_texts,
+    )
+    if injection.is_suspicious or b64_conv.honeytoken_detected or ht_conv.exposure_matched or b64_conv.secret_detected:
+        reasons: List[str] = []
+        if injection.is_suspicious:
+            reasons.append(f"prompt injection ({', '.join(injection.matched_patterns)})")
+        if b64_conv.secret_detected:
+            reasons.append("exposed secret pattern in decoded content")
+        if b64_conv.honeytoken_detected or ht_conv.exposure_matched:
+            reasons.append("configured honeytoken canary match")
+
+        sev = (
+            "CRITICAL"
+            if (b64_conv.honeytoken_detected or ht_conv.exposure_matched or injection.severity == "CRITICAL")
+            else "HIGH"
+        )
+        score = max(
+            injection.detection_score,
+            95 if (b64_conv.honeytoken_detected or ht_conv.exposure_matched) else (80 if b64_conv.secret_detected else injection.detection_score),
+        )
         block_text = (
-            "Request blocked by GATEWISE security guard: suspicious prompt injection "
-            f"detected ({', '.join(injection.matched_patterns)})."
+            "Request blocked by GATEWISE security guard: "
+            + "; ".join(reasons)
+            + "."
         )
         _log_non_tool_security_block(
             db=db,
             user_id=user.id,
-            event_type="PROMPT_INJECTION_DETECTED",
+            event_type="HONEYTOKEN_DETECTED" if (b64_conv.honeytoken_detected or ht_conv.exposure_matched) else "PROMPT_INJECTION_DETECTED",
             event_category="SECURITY",
-            severity=injection.severity,
-            title="Prompt Injection Attempt Blocked in AI Chat",
-            description=injection.explanation,
+            severity=sev,
+            title="Hidden / Encoded Security Threat Blocked in AI Chat",
+            description="; ".join(reasons),
             details_payload={
                 "matched_patterns": injection.matched_patterns,
-                "detection_score": injection.detection_score,
+                "detection_score": score,
+                "base64_detected": b64_conv.base64_detected,
+                "decoding_depth": b64_conv.decoding_depth,
+                "threat_categories": b64_conv.detected_threat_categories,
             },
             request_id=correlation_id,
             conversation_id=conv.id,
+        )
+        if ht_conv.exposure_matched or ht_conv.revoked_matched:
+            persist_honeytrap_records(
+                db=db,
+                findings=ht_conv,
+                tool_name="ollama_chat",
+                decision="BLOCK",
+                risk_score=score,
+                risk_level=sev,
+                source=f"user:{user.username}",
+                request_id=correlation_id,
+                conversation_id=conv.id,
+            )
+        emit_base64_audit_events(
+            db=db,
+            analysis=b64_conv,
+            decision="BLOCK",
+            risk_score=score,
+            risk_level=sev,
+            source=f"user:{user.username}",
+            request_id=correlation_id,
+            conversation_id=conv.id,
+            tool_name="ollama_chat",
         )
         assistant_row = Message(
             conversation_id=conv.id,
@@ -578,11 +683,25 @@ async def ai_chat(
             assistant_response=block_text,
             response_type="security_blocked",
             security_decision="BLOCK",
-            risk_score=injection.detection_score,
-            risk_level=injection.severity,
-            decision_reason=injection.explanation,
+            risk_score=score,
+            risk_level=sev,
+            decision_reason="; ".join(reasons),
             execution_status="BLOCKED",
             injection_detected=True,
+            base64_analysis=b64_conv_tel,
+        )
+
+    if b64_conv.base64_detected:
+        emit_base64_audit_events(
+            db=db,
+            analysis=b64_conv,
+            decision="ALLOW",
+            risk_score=10,
+            risk_level="LOW",
+            source=f"user:{user.username}",
+            request_id=correlation_id,
+            conversation_id=conv.id,
+            tool_name="ollama_chat",
         )
 
     log_audit_event(
@@ -612,8 +731,10 @@ async def ai_chat(
         conversation_id=conv.id,
         assistant_response=parsed.content,
         response_type="conversation",
+        security_decision="ALLOW" if b64_conv.base64_detected else None,
         execution_status="NOT_EXECUTED",
         injection_detected=False,
+        base64_analysis=b64_conv_tel if b64_conv.base64_detected else None,
     )
 
 

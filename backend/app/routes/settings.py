@@ -7,11 +7,22 @@ from app.schemas.setting import (
     BackupSettingsPayload,
     GeneralSettingsPayload,
     IntegrationsStatusResponse,
+    HoneytokenCreateRequest,
+    HoneytokenItemResponse,
+    HoneytokenListResponse,
+    HoneytokenStatusRequest,
     NotificationSettingsPayload,
     ResetSettingsRequest,
     ResetSettingsResponse,
     SecuritySettingsPayload,
 )
+from app.security.honeytoken_service import (
+    create_honeytoken,
+    delete_honeytoken,
+    list_honeytokens,
+    toggle_honeytoken,
+)
+from app.services.audit_service import log_audit_event
 from app.services.settings_service import (
     export_safe_data,
     get_all_settings,
@@ -96,3 +107,94 @@ def export_application_data(
         media_type=media_type,
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.get("/honeytokens", response_model=HoneytokenListResponse)
+def get_configured_honeytokens(db: Session = Depends(get_db)):
+    """List synthetic & admin-defined honeytokens (masked previews only, never raw tokens)."""
+    rows = list_honeytokens(db)
+    return HoneytokenListResponse(
+        count=len(rows),
+        honeytokens=[
+            HoneytokenItemResponse(
+                id=r.id,
+                token_uid=r.token_uid,
+                name=r.name,
+                category=r.category,
+                description=r.description,
+                masked_preview=r.masked_preview,
+                severity=r.severity,
+                is_active=bool(r.is_active),
+                created_at=r.created_at,
+            )
+            for r in rows
+        ],
+    )
+
+
+@router.post("/honeytokens", response_model=HoneytokenItemResponse)
+def add_honeytoken(
+    payload: HoneytokenCreateRequest,
+    db: Session = Depends(get_db),
+):
+    """Create a new SHA-256 hashed honeytoken indicator (raw value is never persisted)."""
+    row = create_honeytoken(
+        db=db,
+        name=payload.name,
+        raw_value=payload.raw_value,
+        category=payload.category,
+        severity=payload.severity,
+        description=payload.description,
+    )
+    log_audit_event(
+        db=db,
+        event_type="HONEYTOKEN_CONFIGURED",
+        event_category="SYSTEM",
+        severity="INFO",
+        description=f"Configured honeytoken '{row.name}' ({row.token_uid}).",
+        source="admin",
+        decision="NOT_APPLICABLE",
+        execution_status="COMPLETED",
+        metadata={"token_uid": row.token_uid, "masked_preview": row.masked_preview},
+        commit=True,
+    )
+    return HoneytokenItemResponse(
+        id=row.id,
+        token_uid=row.token_uid,
+        name=row.name,
+        category=row.category,
+        description=row.description,
+        masked_preview=row.masked_preview,
+        severity=row.severity,
+        is_active=bool(row.is_active),
+        created_at=row.created_at,
+    )
+
+
+@router.patch("/honeytokens/{token_id}", response_model=HoneytokenItemResponse)
+def update_honeytoken_status(
+    token_id: int,
+    payload: HoneytokenStatusRequest,
+    db: Session = Depends(get_db),
+):
+    row = toggle_honeytoken(db, token_id=token_id, is_active=payload.is_active)
+    return HoneytokenItemResponse(
+        id=row.id,
+        token_uid=row.token_uid,
+        name=row.name,
+        category=row.category,
+        description=row.description,
+        masked_preview=row.masked_preview,
+        severity=row.severity,
+        is_active=bool(row.is_active),
+        created_at=row.created_at,
+    )
+
+
+@router.delete("/honeytokens/{token_id}")
+def remove_honeytoken(
+    token_id: int,
+    db: Session = Depends(get_db),
+):
+    delete_honeytoken(db, token_id=token_id)
+    return {"deleted": True, "id": token_id}

@@ -11,10 +11,15 @@ import {
   Save,
   Settings as SettingsIcon,
   Shield,
+  Trash2,
 } from "lucide-react";
 import StatusBadge from "../components/StatusBadge";
+import { fetchEmailProviderConfig } from "../services/emailService";
 import {
+  createHoneytoken,
+  deleteHoneytoken,
   downloadSettingsExport,
+  fetchHoneytokens,
   fetchIntegrationsStatus,
   fetchSettings,
   resetSettingsToDefaults,
@@ -22,6 +27,7 @@ import {
   saveGeneralSettings,
   saveNotificationSettings,
   saveSecuritySettings,
+  toggleHoneytokenStatus,
 } from "../services/settingsService";
 
 const SETTINGS_SECTIONS = [
@@ -34,7 +40,10 @@ const SETTINGS_SECTIONS = [
 
 function integrationBadgeStatus(status) {
   const s = String(status || "").toUpperCase();
-  if (s === "CONNECTED" || s === "ACTIVE") return "ALLOWED";
+  if (s === "CONNECTED" || s === "ACTIVE" || s === "CONFIGURED") return "ALLOWED";
+  if (s === "EMAIL_PROVIDER_NOT_CONFIGURED" || s === "NOT_CONFIGURED") {
+    return "EMAIL_PROVIDER_NOT_CONFIGURED";
+  }
   if (s === "DEGRADED") return "PENDING";
   return "BLOCKED";
 }
@@ -50,23 +59,31 @@ export default function Settings() {
   const [security, setSecurity] = useState(null);
   const [backup, setBackup] = useState(null);
   const [integrations, setIntegrations] = useState(null);
+  const [emailConfig, setEmailConfig] = useState(null);
   const [loadingIntegrations, setLoadingIntegrations] = useState(false);
 
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [exportingKey, setExportingKey] = useState("");
+  const [honeytokens, setHoneytokens] = useState([]);
+  const [newHtName, setNewHtName] = useState("");
+  const [newHtValue, setNewHtValue] = useState("");
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [cfgRes, intRes] = await Promise.all([
+      const [cfgRes, intRes, htRes, emRes] = await Promise.all([
         fetchSettings(),
         fetchIntegrationsStatus(),
+        fetchHoneytokens(),
+        fetchEmailProviderConfig().catch(() => null),
       ]);
       setGeneral(cfgRes.general);
       setNotifications(cfgRes.notifications);
       setSecurity(cfgRes.security);
       setBackup(cfgRes.backup);
       setIntegrations(intRes);
+      setHoneytokens(htRes?.honeytokens || []);
+      setEmailConfig(emRes);
     } catch (err) {
       setNotice({
         type: "error",
@@ -149,8 +166,12 @@ export default function Settings() {
   const handleRefreshIntegrations = async () => {
     setLoadingIntegrations(true);
     try {
-      const intRes = await fetchIntegrationsStatus();
+      const [intRes, emRes] = await Promise.all([
+        fetchIntegrationsStatus(),
+        fetchEmailProviderConfig().catch(() => null),
+      ]);
       setIntegrations(intRes);
+      if (emRes) setEmailConfig(emRes);
     } catch (err) {
       setNotice({
         type: "error",
@@ -186,6 +207,48 @@ export default function Settings() {
       });
     } finally {
       setExportingKey("");
+    }
+  };
+
+  const handleAddHoneytoken = async () => {
+    if (!newHtName.trim() || newHtValue.trim().length < 6) {
+      setNotice({ type: "error", text: "Provide a honeytoken name and indicator value (min 6 chars)." });
+      return;
+    }
+    try {
+      await createHoneytoken({
+        name: newHtName.trim(),
+        raw_value: newHtValue.trim(),
+        category: "CANARY_SECRET",
+        severity: "CRITICAL",
+      });
+      setNewHtName("");
+      setNewHtValue("");
+      const htRes = await fetchHoneytokens();
+      setHoneytokens(htRes?.honeytokens || []);
+      setNotice({ type: "success", text: "Synthetic honeytoken hashed and registered (plaintext never stored)." });
+    } catch (err) {
+      setNotice({ type: "error", text: err.response?.data?.detail || "Failed to add honeytoken." });
+    }
+  };
+
+  const handleToggleHoneytoken = async (ht) => {
+    try {
+      await toggleHoneytokenStatus(ht.id, !ht.is_active);
+      const htRes = await fetchHoneytokens();
+      setHoneytokens(htRes?.honeytokens || []);
+    } catch (err) {
+      setNotice({ type: "error", text: err.response?.data?.detail || "Failed to update honeytoken." });
+    }
+  };
+
+  const handleDeleteHoneytoken = async (ht) => {
+    try {
+      await deleteHoneytoken(ht.id);
+      const htRes = await fetchHoneytokens();
+      setHoneytokens(htRes?.honeytokens || []);
+    } catch (err) {
+      setNotice({ type: "error", text: err.response?.data?.detail || "Failed to delete honeytoken." });
     }
   };
 
@@ -598,6 +661,76 @@ export default function Settings() {
                       </button>
                     </div>
                   ))}
+
+                  {/* Honeytoken Indicators Management (hashed storage only) */}
+                  <div style={{ marginTop: 20, paddingTop: 16, borderTop: "1px solid var(--border-color)" }}>
+                    <div className="policy-label" style={{ marginBottom: 4 }}>
+                      Configured Honeytoken Canary Indicators ({honeytokens.length})
+                    </div>
+                    <div className="policy-desc" style={{ marginBottom: 12 }}>
+                      Stored strictly as SHA-256 hashes; plain canary values are never logged or exposed.
+                    </div>
+
+                    <div className="settings-form-grid" style={{ marginBottom: 10 }}>
+                      <input
+                        type="text"
+                        className="text-input"
+                        placeholder="Honeytoken Name (e.g. Trap Key B)"
+                        value={newHtName}
+                        onChange={(e) => setNewHtName(e.target.value)}
+                      />
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <input
+                          type="password"
+                          className="text-input"
+                          style={{ flex: 1 }}
+                          placeholder="Synthetic Canary Token (min 6 chars)"
+                          value={newHtValue}
+                          onChange={(e) => setNewHtValue(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="dashboard-refresh-btn"
+                          onClick={handleAddHoneytoken}
+                        >
+                          Add Trap
+                        </button>
+                      </div>
+                    </div>
+
+                    {honeytokens.map((ht) => (
+                      <div key={ht.token_uid} className="policy-row" style={{ paddingLeft: 0, paddingRight: 0 }}>
+                        <div>
+                          <div className="policy-label">
+                            {ht.name} <code>{ht.masked_preview}</code>
+                          </div>
+                          <div className="policy-desc">
+                            {ht.category} • {ht.severity} • {ht.token_uid}
+                          </div>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <button
+                            type="button"
+                            className="dashboard-refresh-btn"
+                            style={{ color: "#c5303e", borderColor: "#f3c1c6", padding: "4px 8px" }}
+                            onClick={() => handleDeleteHoneytoken(ht)}
+                            aria-label={`Delete honeytoken ${ht.name}`}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={ht.is_active}
+                            className={`toggle-switch ${ht.is_active ? "on" : ""}`}
+                            onClick={() => handleToggleHoneytoken(ht)}
+                          >
+                            <span className="toggle-thumb" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
@@ -637,6 +770,51 @@ export default function Settings() {
                       </div>
                     ))}
                   </div>
+
+                  {emailConfig && (
+                    <div
+                      className="integration-card"
+                      style={{ marginTop: 14, borderColor: emailConfig.configured ? "#a7f3d0" : "#fed7aa" }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                        <strong style={{ fontSize: 14, color: "#0f172a" }}>
+                          Real Email Delivery Provider Configuration ({emailConfig.provider_type})
+                        </strong>
+                        <StatusBadge status={emailConfig.status} />
+                      </div>
+                      <p style={{ marginTop: 6, fontSize: 12.5, color: "#475569", lineHeight: 1.5 }}>
+                        {emailConfig.detail}
+                      </p>
+                      <div className="sim-result-grid" style={{ marginTop: 10 }}>
+                        <div>
+                          <div className="sim-result-label">SMTP Host &amp; Port</div>
+                          <div className="sim-result-value">
+                            {emailConfig.smtp_host ? `${emailConfig.smtp_host}:${emailConfig.smtp_port}` : "Not set"}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="sim-result-label">Configured Sender Email</div>
+                          <div className="sim-result-value">{emailConfig.from_email || "Not set"}</div>
+                        </div>
+                        <div>
+                          <div className="sim-result-label">TLS / Auth Credentials</div>
+                          <div className="sim-result-value">
+                            TLS: {emailConfig.use_tls ? "Enabled" : "Disabled"} • Credentials:{" "}
+                            {emailConfig.password_configured ? "Configured (hidden)" : "Not set"}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="sim-result-label">Delivery Mode</div>
+                          <div className="sim-result-value">{emailConfig.mode}</div>
+                        </div>
+                      </div>
+                      <div style={{ marginTop: 8, fontSize: 12, color: "#64748b" }}>
+                        Configure via backend environment variables: <code>SMTP_HOST</code>, <code>SMTP_PORT</code>,{" "}
+                        <code>SMTP_USERNAME</code>, <code>SMTP_PASSWORD</code>, <code>SMTP_FROM_EMAIL</code>,{" "}
+                        <code>SMTP_USE_TLS</code>. Credentials are never exposed to the browser.
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

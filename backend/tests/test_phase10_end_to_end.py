@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
+from app.config import settings
 from app.database import Base, get_db
 from app.main import app
 from app.models import AuditLog
@@ -54,6 +55,11 @@ class Phase10EndToEndSecurityTests(unittest.TestCase):
                 session.close()
 
         app.dependency_overrides[get_db] = override_get_db
+        self._smtp_mock_patch = patch.multiple(
+            settings, smtp_host="", smtp_from_email="", smtp_username="", smtp_password=""
+        )
+        self._smtp_mock_patch.start()
+        self.addCleanup(self._smtp_mock_patch.stop)
         self.client = TestClient(app)
 
     def tearDown(self) -> None:

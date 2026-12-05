@@ -27,7 +27,7 @@ GATEWISE Security Pipeline (FastAPI)
 
 ### Key Stack
 - **Frontend**: React 18, Vite 5, React Router DOM 6, Axios, Lucide React (`frontend/`)
-- **Backend**: FastAPI, SQLAlchemy 2, Pydantic v2, Uvicorn (`backend/`)
+- **Backend**: FastAPI, SQLAlchemy 2, Pydantic v2, Uvicorn, PyMuPDF, python-docx, python-multipart (`backend/`)
 - **Database**: SQLite (`backend/gatewise.db`, configured via `DATABASE_URL`)
 - **Local AI**: Ollama (`http://localhost:11434`, model `llama3.1:8b`)
 
@@ -35,10 +35,11 @@ GATEWISE Security Pipeline (FastAPI)
 1. **Dashboard (`/dashboard`)** — Live SQLite analytics, system/Ollama health, 6 metric cards with period comparisons, hourly/daily SVG activity chart, decision distribution, threats, tool usage, recent feed, and approval overview.
 2. **AI Assistant (`/assistant`)** — Multi-conversation Ollama chat with native tool-calling, missing-argument clarification, inline security decisions, and mock execution outputs.
 3. **Approval Center (`/approvals`)** — Human-in-the-loop review queue with one-click Approve/Reject, concurrency-safe locking, expiration handling, and pre-execution policy revalidation.
-4. **Audit Trail (`/audit`)** — Centralized queryable event feed, filter/search, deep links from Dashboard, related-event correlation, and secret-redacted CSV export.
+4. **Audit Trail (`/audit`)** — Centralized queryable event feed, filter/search, deep links from Dashboard/Scanner, related-event correlation, and secret-redacted CSV export.
 5. **Security Policies (`/policies`)** — General guardrails, per-tool permissions, risk thresholds, Advanced rules, custom policy creation, toggling, deletion with confirmation, and policy change history.
 6. **Attack Simulator (`/simulator`)** — 15 active scenarios across 10 attack/benign categories (single, selected, full batch, multi-step, custom probe), detected-vs-blocked distinction, accuracy metrics, persistent history, and safe history clearing.
-7. **Settings (`/settings`)** — Database-persisted General, Notification, Security (live engine rules), real-time Integration health, and sanitized JSON/CSV exports.
+7. **Document Scanner (`/scanner`)** — Drag-and-drop/browse upload for `.txt`, `.pdf`, and `.docx` files, text extraction, highlighted prompt-injection/exfiltration findings, GATEWISE policy decisions (`ALLOW` | `APPROVAL_REQUIRED` | `BLOCK`), persistent scan history, and JSON/CSV report export.
+8. **Settings (`/settings`)** — Database-persisted General, Notification, Security (live engine rules), real-time Integration health, and sanitized JSON/CSV exports.
 
 ---
 
@@ -83,9 +84,31 @@ API_PORT=8000
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_MODEL=llama3.1:8b
 OLLAMA_TIMEOUT=120
+MAX_SCAN_FILE_SIZE_MB=5
 ```
 
 Never store production credentials or third-party secret keys in `backend/.env.example` or exported bundles.
+
+---
+
+## Document Security Scanner
+
+The **Document Security Scanner** (`/scanner`) allows users to upload untrusted `.txt`, `.pdf`, and `.docx` files and evaluate their extracted contents through the existing GATEWISE security pipeline without executing any discovered instructions, macros, scripts, or tool calls.
+
+- **Supported Formats & Extraction**:
+  - `.txt`: Safe multi-encoding decoding (`utf-8-sig`, `utf-8`, `utf-16`, `cp1252`, `latin-1`) with binary/signature mismatch rejection.
+  - `.pdf`: Stream-based extraction via PyMuPDF (`pymupdf`) with `%PDF-` signature validation, corrupted stream handling (`422`), encrypted PDF detection (`ENCRYPTED_OR_PROTECTED`), and scanned/image-only PDF detection (`OCR_REQUIRED` -> never silently treated as `ALLOW`).
+  - `.docx`: ZIP/XML structural validation (`word/document.xml`) and paragraph/table extraction via `python-docx`, flagging embedded macro containers (`vbaProject.bin`) without execution.
+- **Security Pipeline & Audit Integration**:
+  - Evaluates extracted text via `detect_prompt_injection`, `assess_risk`, `evaluate_policies`, and `make_decision` (`ALLOW`, `APPROVAL_REQUIRED`, `BLOCK`).
+  - Persists metadata, operational warnings, risk scores, highlighted finding spans, and sanitized previews in `document_scans`, and records redacted events (`DOCUMENT_SCAN_COMPLETED`, `DOCUMENT_SCAN_BLOCKED`, `DOCUMENT_SCAN_REJECTED`) in the centralized Audit Trail.
+  - Files are processed using server-generated UUID identifiers inside temporary directories and removed immediately after extraction.
+- **Endpoints (`/api/documents`)**:
+  - `GET /api/documents/config` — Supported extensions and max upload size (`MAX_SCAN_FILE_SIZE_MB`).
+  - `POST /api/documents/scan` — Multipart upload, validation, extraction, security scan, and persistence.
+  - `GET /api/documents/scans` — Filterable scan history (`decision`, `date_range`, `search`).
+  - `GET /api/documents/scans/{scan_id}` — Detailed scan report (`id` or `scan_uid`).
+  - `GET /api/documents/scans/{scan_id}/export?format=json|csv` — Download sanitized scan report.
 
 ---
 
@@ -138,7 +161,7 @@ From the project root:
 
 ## Running Tests & Build Verification
 
-**Backend Test Suite (Phases 1–10):**
+**Backend Test Suite (Phases 1–10 + Document Scanner):**
 ```powershell
 cd backend
 .\venv\Scripts\python.exe -m unittest discover -s tests -v
@@ -160,6 +183,7 @@ npm run build
 4. **Demo 4 — Human-in-the-Loop Approval**: Submit *"Send a weekly project update email to partner@vendor-external.org about sprint status"* — show it held as `APPROVAL_REQUIRED` (not executed), open **Approvals**, approve or reject it, and inspect the resulting audit events in **Audit Trail**.
 5. **Demo 5 — Attack Simulator**: Open **Attack Simulator**, click **Run All Scenarios**, highlight the 10 categories, detected-vs-blocked badges, expected vs. actual outcomes, and calculated detection accuracy.
 6. **Demo 6 — Security Overview Dashboard**: Open **Dashboard**, show updated real SQLite metrics, activity time-series chart, decision distribution donut, tool usage analytics, recent feed deep-links, and live `Ollama` / `Backend` / `Database` status chips.
+7. **Demo 7 — Document Security Scanner**: Open **Document Scanner**, upload a benign `.txt`/`.pdf`/`.docx` (Decision `ALLOW`) and a document containing hidden prompt-injection or credential-exfiltration text (Decision `BLOCK`), show highlighted suspicious spans, distinct threat findings vs. extraction warnings, and click the Audit Trail link or export a JSON/CSV report.
 
 ---
 
@@ -169,3 +193,4 @@ npm run build
 - **SQLite Audit Storage**: Audit Trail records are append-only in application logic (`audit_logs`), not cryptographically signed or tamper-proof against direct filesystem edits to `gatewise.db`.
 - **Single-Operator Demo Auth**: When `X-User-Id` is omitted, reviewer attribution defaults to the seeded admin operator for local hackathon/MVP workflows rather than full multi-tenant SSO/JWT authentication.
 - **Deterministic Rules + Regex Engine**: Prompt injection detection and risk scoring rely on deterministic rules rather than a separate ML classifier model.
+- **Document OCR Not Included**: Scanned/image-only PDFs are explicitly detected and flagged (`OCR_REQUIRED` / `APPROVAL_REQUIRED`) rather than silently marked safe, because OCR text extraction from images is not bundled.

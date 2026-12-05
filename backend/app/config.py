@@ -17,6 +17,18 @@ class Settings(BaseSettings):
     ollama_model: str = "llama3.1:8b"
     ollama_timeout: float = 120.0
     max_scan_file_size_mb: int = 5
+    max_base64_segment_bytes: int = 65536
+    max_base64_decoded_bytes: int = 262144
+    max_base64_depth: int = 3
+    honeytrap_hmac_key: str = "gatewise-local-honeytrap-dev-hmac-key"
+
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = ""
+    smtp_use_tls: bool = True
+    smtp_timeout_seconds: float = 15.0
 
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),

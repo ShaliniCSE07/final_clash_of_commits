@@ -22,6 +22,7 @@ class DocumentScan(Base):
     findings_count = Column(Integer, nullable=False, default=0)
     findings_json = Column(JSON, nullable=False, default=list)
     warnings_json = Column(JSON, nullable=False, default=list)
+    base64_analysis_json = Column(JSON, nullable=True)
     risk_score = Column(Integer, nullable=False, default=0)
     risk_level = Column(String(20), nullable=False, default="LOW")
     risk_explanation = Column(Text, nullable=True)

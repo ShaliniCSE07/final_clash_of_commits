@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   Cpu,
+  Crosshair,
   RefreshCw,
   Shield,
   ShieldAlert,
@@ -1014,6 +1015,83 @@ export default function Dashboard() {
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Compact Honeytrap Security Telemetry */}
+          {overview && (
+            <div className="card dashboard-panel" style={{ marginTop: 18 }}>
+              <div className="dashboard-panel-header">
+                <div className="dashboard-panel-title-wrap">
+                  <Crosshair size={16} color="#e34d59" />
+                  <div>
+                    <h2 className="dashboard-panel-title">Honeytrap Defense & Canary Alerts</h2>
+                    <p className="dashboard-panel-sub">
+                      Live honeytoken exposure attempts and mandatory exfiltration blocks
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="dashboard-link-btn"
+                  onClick={() => navigate("/honeytrap")}
+                >
+                  Open Honeytrap Center <ArrowRight size={13} />
+                </button>
+              </div>
+
+              <div className="dashboard-approval-stats" style={{ marginBottom: 12 }}>
+                <div className="dashboard-mini-stat">
+                  <span className="dashboard-mini-label">Exposure Attempts</span>
+                  <span className="dashboard-mini-value">
+                    {overview.honeytoken_exposure_attempts ?? 0}
+                  </span>
+                </div>
+                <div className="dashboard-mini-stat">
+                  <span className="dashboard-mini-label">Blocked Incidents</span>
+                  <span className="dashboard-mini-value" style={{ color: "#e34d59" }}>
+                    {overview.blocked_honeytoken_incidents ?? 0}
+                  </span>
+                </div>
+                <div className="dashboard-mini-stat">
+                  <span className="dashboard-mini-label">Critical Honeytrap Alerts</span>
+                  <span className="dashboard-mini-value" style={{ color: "#e34d59" }}>
+                    {overview.critical_honeytrap_alerts ?? 0}
+                  </span>
+                </div>
+              </div>
+
+              {(overview.latest_honeytrap_incidents || []).length > 0 ? (
+                <div className="dashboard-list">
+                  {overview.latest_honeytrap_incidents.map((inc) => (
+                    <button
+                      key={inc.incident_uid}
+                      type="button"
+                      className="dashboard-list-row"
+                      onClick={() => navigate("/honeytrap")}
+                    >
+                      <div className="dashboard-list-main">
+                        <div className="dashboard-list-title">
+                          <span>{inc.matched_token_name}</span>
+                          <code>{inc.attempted_tool}</code>
+                          <StatusBadge status={inc.severity} />
+                        </div>
+                        <div className="dashboard-list-desc">
+                          {inc.incident_type} · {inc.destination || inc.source_resource || "No destination"}
+                        </div>
+                      </div>
+                      <div className="dashboard-list-meta">
+                        <StatusBadge status={inc.decision} />
+                        <span>{formatTimeShort(inc.detected_at)}</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="dashboard-empty-box">
+                  No honeytoken exposure incidents recorded in this time window.
+                </div>
+              )}
             </div>
           )}
         </>

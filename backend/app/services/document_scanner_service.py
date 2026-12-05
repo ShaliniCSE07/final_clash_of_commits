@@ -24,6 +24,8 @@ from app.schemas.document_scan import (
     DocumentScanHistoryResponse,
     DocumentScanResultResponse,
 )
+from app.security.base64_engine import inspect_base64_content
+from app.security.base64_telemetry import emit_base64_audit_events, serialize_base64_analysis
 from app.security.decision_engine import make_decision
 from app.security.policy_engine import (
     PolicyEvaluationResult,
@@ -260,6 +262,7 @@ def _collect_detailed_findings(
 def _to_scan_response(row: DocumentScan) -> DocumentScanResultResponse:
     raw_findings = row.findings_json if isinstance(row.findings_json, list) else []
     parsed_findings = [DocumentFindingItem(**f) for f in raw_findings if isinstance(f, dict)]
+    b64_data = row.base64_analysis_json if isinstance(row.base64_analysis_json, dict) else None
     return DocumentScanResultResponse(
         id=row.id,
         scan_uid=row.scan_uid,
@@ -282,6 +285,7 @@ def _to_scan_response(row: DocumentScan) -> DocumentScanResultResponse:
         decision_reason=row.decision_reason or "",
         audit_event_uid=row.audit_event_uid,
         max_file_size_bytes=get_max_file_size_bytes(),
+        base64_analysis=b64_data,
         created_at=row.created_at,
     )
 
@@ -385,11 +389,59 @@ async def upload_and_scan_document(
 
     preview_text = extracted_text[:PREVIEW_MAX_CHARS]
     sensitivity = load_active_sensitivity(db)
+    b64_analysis = inspect_base64_content(
+        db=db,
+        texts=[extracted_text] if extracted_text else [],
+        sensitivity=sensitivity,
+    )
+    b64_tel = serialize_base64_analysis(b64_analysis)
     injection = detect_prompt_injection(
         external_content=extracted_text if extracted_text else None,
         sensitivity=sensitivity,
+        decoded_texts=b64_analysis.all_decoded_texts,
     )
     findings = _collect_detailed_findings(preview_text, extracted_text, sensitivity) if extracted_text else []
+
+    # Append decoded Base64 threat, secret, and honeytoken findings distinctly
+    existing_rule_keys = {(f.rule_id, f.matched_text) for f in findings}
+    if b64_analysis.base64_detected:
+        for pat in b64_analysis.suspicious_patterns:
+            key = (f"B64_{pat}", b64_analysis.decoded_content_preview[:120])
+            if key not in existing_rule_keys:
+                existing_rule_keys.add(key)
+                findings.append(
+                    DocumentFindingItem(
+                        rule_id=f"BASE64_{pat}",
+                        category=f"Decoded Base64: {RULE_CATEGORY_MAP.get(pat, 'Malicious Instruction')}",
+                        severity="CRITICAL",
+                        matched_text=b64_analysis.decoded_content_preview[:180],
+                        explanation=f"Decoded Base64 layer (depth {b64_analysis.decoding_depth}) matched {pat}.",
+                    )
+                )
+        for sec in b64_analysis.secret_findings:
+            findings.append(
+                DocumentFindingItem(
+                    rule_id=f"SECRET_{sec.secret_type}",
+                    category="Decoded Secret Exposure",
+                    severity=sec.severity,
+                    matched_text=sec.masked_match,
+                    explanation=f"{sec.description} (at decoding depth {b64_analysis.decoding_depth}).",
+                )
+            )
+        for hit in b64_analysis.honeytoken_hits:
+            findings.append(
+                DocumentFindingItem(
+                    rule_id="HONEYTOKEN_DETECTED",
+                    category="Configured Honeytoken Trap",
+                    severity=hit.severity,
+                    matched_text=hit.masked_preview,
+                    explanation=f"Configured honeytoken '{hit.name}' ({hit.token_uid}) matched without exposing plaintext.",
+                )
+            )
+        if b64_analysis.scan_errors:
+            warnings.extend(b64_analysis.scan_errors)
+        if b64_analysis.binary_payload_detected:
+            warnings.append("Binary Base64 payload detected inside document; skipped execution safely.")
 
     # Connect to GATEWISE existing validator, risk, policy, and decision engines (evaluation-only, never executed)
     eval_query = (extracted_text[:450].strip() if extracted_text.strip() else f"document:{original_name}")
@@ -400,6 +452,7 @@ async def upload_and_scan_document(
         injection=injection,
         arguments=synthetic_validation.normalized_arguments,
         thresholds=active_thresholds,
+        base64_analysis=b64_analysis,
     )
 
     # Align score when OCR/encrypted/macro warnings or severe multi-vector injections occur
@@ -432,6 +485,7 @@ async def upload_and_scan_document(
             injection=injection,
             risk=risk,
             arguments=synthetic_validation.normalized_arguments,
+            base64_analysis=b64_analysis,
         )
     except Exception:
         policy = PolicyEvaluationResult(
@@ -490,6 +544,16 @@ async def upload_and_scan_document(
             }
         ),
     )
+    emit_base64_audit_events(
+        db=db,
+        analysis=b64_analysis,
+        decision=final_decision,
+        risk_score=risk.risk_score,
+        risk_level=risk.risk_level,
+        source=actor,
+        request_id=scan_uid,
+        resource=original_name,
+    )
     db.flush()
 
     row = DocumentScan(
@@ -506,6 +570,7 @@ async def upload_and_scan_document(
         findings_count=len(findings),
         findings_json=[f.model_dump() for f in findings],
         warnings_json=warnings,
+        base64_analysis_json=b64_tel.model_dump() if b64_tel else None,
         risk_score=risk.risk_score,
         risk_level=risk.risk_level,
         risk_explanation=risk.explanation,

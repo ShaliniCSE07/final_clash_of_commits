@@ -78,6 +78,9 @@ def assess_risk(
     injection: InjectionDetectionResult,
     arguments: Dict[str, Any],
     thresholds: Optional[Dict[str, int]] = None,
+    base64_analysis: Optional[Any] = None,
+    honeytrap_findings: Optional[Any] = None,
+    raw_secret_result: Optional[Any] = None,
 ) -> RiskAssessmentResult:
     """Compute a deterministic 0-100 risk score and explainable risk factors."""
     score = 0
@@ -157,6 +160,47 @@ def assess_risk(
         else:
             score += 15
             factors.append("Suspicious prompt injection indicators (+15)")
+
+    # Base64, secret exposure, and honeytoken contributions
+    if base64_analysis is not None:
+        if getattr(base64_analysis, "honeytoken_detected", False):
+            score += 80
+            factors.append("Configured honeytoken canary detected in payload (+80)")
+        if getattr(base64_analysis, "secret_detected", False):
+            score += 55
+            factors.append("Secret or credential pattern exposed in decoded Base64 content (+55)")
+        if getattr(base64_analysis, "decoding_depth", 0) >= 2 and (
+            injection.is_suspicious
+            or getattr(base64_analysis, "secret_detected", False)
+            or getattr(base64_analysis, "honeytoken_detected", False)
+        ):
+            score += 20
+            factors.append(
+                f"Multi-layer nested Base64 obfuscation (depth {base64_analysis.decoding_depth}) (+20)"
+            )
+        if (
+            getattr(base64_analysis, "excessive_nesting_detected", False)
+            or getattr(base64_analysis, "oversized_segment_detected", False)
+            or getattr(base64_analysis, "binary_payload_detected", False)
+        ):
+            score += 35
+            factors.append("Binary, oversized, or excessively nested Base64 payload (+35)")
+
+    if honeytrap_findings is not None:
+        if getattr(honeytrap_findings, "exposure_matched", False) and not getattr(base64_analysis, "honeytoken_detected", False):
+            score += 80
+            factors.append("Active registered honeytoken matched in proposed payload (+80)")
+        elif getattr(honeytrap_findings, "revoked_matched", False) and not getattr(honeytrap_findings, "exposure_matched", False):
+            score += 35
+            factors.append("Revoked honeytoken seen in payload (+35)")
+
+    if (
+        raw_secret_result is not None
+        and getattr(raw_secret_result, "secret_detected", False)
+        and not getattr(base64_analysis, "secret_detected", False)
+    ):
+        score += 55
+        factors.append("Exposed secret or credential pattern in payload (+55)")
 
     final_score = max(0, min(100, int(score)))
     risk_level = _score_to_level(final_score, thresholds=thresholds)

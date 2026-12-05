@@ -25,6 +25,7 @@ from app.schemas.setting import (
     ResetSettingsResponse,
     SecuritySettingsPayload,
 )
+from app.security.honeytoken_service import seed_default_honeytokens
 from app.security.policy_engine import seed_default_policies
 from app.security.validator import redact_sensitive_data
 from app.services.audit_service import log_audit_event, sanitize_audit_metadata
@@ -91,6 +92,7 @@ def _get_or_create_setting_row(db: Session, category: str) -> Setting:
 
 def seed_default_settings(db: Session) -> None:
     seed_default_policies(db)
+    seed_default_honeytokens(db)
     for cat in ("general", "notifications", "security", "backup"):
         _get_or_create_setting_row(db, cat)
 
@@ -407,6 +409,21 @@ async def get_integrations_status(db: Session) -> IntegrationsStatusResponse:
             endpoint_hint="/api/ai/chat",
         ),
     ]
+    from app.services.email_provider_service import get_email_provider_config
+
+    email_cfg = get_email_provider_config()
+    items.append(
+        IntegrationItemStatus(
+            name="Email Provider (SMTP)",
+            status="CONNECTED" if email_cfg.configured else "EMAIL_PROVIDER_NOT_CONFIGURED",
+            detail=email_cfg.detail,
+            endpoint_hint=(
+                f"smtp://{email_cfg.smtp_host}:{email_cfg.smtp_port}"
+                if email_cfg.smtp_host
+                else "/api/email/config"
+            ),
+        )
+    )
 
     overall = "CONNECTED" if all(i.status == "CONNECTED" for i in items) else "DEGRADED"
     return IntegrationsStatusResponse(

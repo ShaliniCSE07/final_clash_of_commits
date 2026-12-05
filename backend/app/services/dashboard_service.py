@@ -9,6 +9,7 @@ from app.database import check_db_connection
 from app.models.action import ToolAction
 from app.models.approval import Approval
 from app.models.audit import AuditLog
+from app.models.honeytoken import HoneytrapIncident
 from app.models.policy import Policy
 from app.models.security_event import SecurityEvent
 from app.schemas.dashboard import (
@@ -24,6 +25,7 @@ from app.schemas.dashboard import (
     DashboardThreatsResponse,
     DashboardToolUsageResponse,
     DecisionDistributionItem,
+    HoneytrapIncidentBrief,
     MetricComparison,
     RecentActivityItem,
     ThreatEventSummary,
@@ -297,6 +299,28 @@ async def get_dashboard_overview(db: Session, range_key: str = "24h") -> Dashboa
 
     health = await get_dashboard_health(db)
 
+    ht_q = db.query(HoneytrapIncident).filter(
+        HoneytrapIncident.incident_type.in_(["HONEYTOKEN_EXPOSURE_ATTEMPT", "REVOKED_TOKEN_ATTEMPT"])
+    )
+    if start is not None:
+        ht_q = ht_q.filter(HoneytrapIncident.detected_at >= start)
+    ht_rows = ht_q.order_by(desc(HoneytrapIncident.detected_at), desc(HoneytrapIncident.id)).all()
+    ht_exposure_cnt = len(ht_rows)
+    ht_blocked_cnt = sum(1 for h in ht_rows if h.decision == "BLOCK")
+    ht_critical_cnt = sum(1 for h in ht_rows if h.severity == "CRITICAL" and h.decision == "BLOCK")
+    latest_ht = [
+        HoneytrapIncidentBrief(
+            incident_uid=h.incident_uid,
+            matched_token_name=h.matched_token_name,
+            severity=h.severity,
+            attempted_tool=h.attempted_tool,
+            decision=h.decision,
+            audit_event_uid=h.audit_event_uid,
+            detected_at=h.detected_at,
+        )
+        for h in ht_rows[:5]
+    ]
+
     return DashboardOverviewResponse(
         range=cleaned_range,
         overall_status=health.overall_status,
@@ -308,6 +332,10 @@ async def get_dashboard_overview(db: Session, range_key: str = "24h") -> Dashboa
         critical_security_events=cur_events["critical"],
         successful_executions=cur_actions["executed"],
         failed_executions=cur_actions["failed"],
+        honeytoken_exposure_attempts=ht_exposure_cnt,
+        blocked_honeytoken_incidents=ht_blocked_cnt,
+        critical_honeytrap_alerts=ht_critical_cnt,
+        latest_honeytrap_incidents=latest_ht,
         total_actions_comparison=_build_comparison(cur_actions["total"], prev_actions["total"], has_prev_actions),
         allowed_actions_comparison=_build_comparison(cur_actions["allowed"], prev_actions["allowed"], has_prev_actions),
         blocked_actions_comparison=_build_comparison(cur_actions["blocked"], prev_actions["blocked"], has_prev_actions),

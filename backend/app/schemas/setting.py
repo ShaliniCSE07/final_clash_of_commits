@@ -4,6 +4,35 @@ from typing import List, Optional
 from pydantic import BaseModel, Field
 
 
+class HoneytokenCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    raw_value: str = Field(..., min_length=6, max_length=256)
+    category: str = Field(default="CANARY_SECRET", max_length=64)
+    severity: str = Field(default="CRITICAL", pattern="^(HIGH|CRITICAL)$")
+    description: Optional[str] = Field(default=None, max_length=400)
+
+
+class HoneytokenStatusRequest(BaseModel):
+    is_active: bool
+
+
+class HoneytokenItemResponse(BaseModel):
+    id: int
+    token_uid: str
+    name: str
+    category: str
+    description: Optional[str] = None
+    masked_preview: str
+    severity: str
+    is_active: bool
+    created_at: datetime
+
+
+class HoneytokenListResponse(BaseModel):
+    count: int
+    honeytokens: List[HoneytokenItemResponse]
+
+
 class GeneralSettingsPayload(BaseModel):
     app_name: str = Field(default="GATEWISE", min_length=1, max_length=80)
     environment: str = Field(default="development", max_length=32)

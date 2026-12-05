@@ -80,6 +80,24 @@ def approve_request(
     )
 
 
+@router.post("/{approval_id}/approve-and-send", response_model=ApprovalActionOutcomeResponse)
+def approve_and_send_email_request(
+    approval_id: int,
+    payload: Optional[ApprovalReviewRequest] = None,
+    db: Session = Depends(get_db),
+    x_user_id: Optional[str] = Header(default=None),
+):
+    """Unified single-path approval endpoint that revalidates policies, verifies payload integrity, and sends via configured provider."""
+    reviewer = resolve_reviewer(db, x_user_id)
+    comment = payload.comment if payload else None
+    return approve_approval_request(
+        db=db,
+        approval_id=approval_id,
+        reviewer=reviewer,
+        comment=comment,
+    )
+
+
 @router.post("/{approval_id}/reject", response_model=ApprovalActionOutcomeResponse)
 def reject_request(
     approval_id: int,

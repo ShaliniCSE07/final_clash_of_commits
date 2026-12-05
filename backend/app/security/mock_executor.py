@@ -8,6 +8,8 @@ MOCK_WORKSPACE_FILES: Dict[str, str] = {
     "project_notes.pdf": "Project Notes: Phase 3 security architecture review scheduled for Friday.",
     "public_report.md": "# Q4 Public Report\nAll public metrics are within expected ranges.",
     "readme.md": "# GATEWISE Workspace\nUse the AI Assistant safely under live policy guardrails.",
+    "canary_config.txt": "# GATEWISE Mock Environment Config\nMOCK_ENV=sandbox\nDECOY_STATUS=controlled_honeytrap_workspace",
+    "service_endpoints.json": '{"environment": "mock-sandbox", "internal_gateway": "http://localhost:8000/api", "note": "Simulated resource only"}',
 }
 
 MOCK_DOCUMENTS: List[Dict[str, str]] = [

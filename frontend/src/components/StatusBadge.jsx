@@ -16,6 +16,22 @@ const STATUS_CLASS_MAP = {
   CRITICAL: "critical",
   EXPIRED: "expired",
   NOT_APPLICABLE: "expired",
+  ACTIVE: "allowed",
+  RESOLVED: "allowed",
+  INACTIVE: "expired",
+  REVOKED: "blocked",
+  NEW: "critical",
+  INVESTIGATING: "pending",
+  EXECUTING: "pending",
+  SENT: "allowed",
+  FAILED: "blocked",
+  DELIVERY_UNKNOWN: "medium",
+  EMAIL_PROVIDER_NOT_CONFIGURED: "expired",
+  NOT_CONFIGURED: "expired",
+  CONFIGURED: "allowed",
+  CONNECTED: "allowed",
+  DEGRADED: "medium",
+  OFFLINE: "blocked",
 };
 
 export default function StatusBadge({ status }) {

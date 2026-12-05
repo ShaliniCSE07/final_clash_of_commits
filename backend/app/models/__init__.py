@@ -4,6 +4,8 @@ from app.models.approval import Approval
 from app.models.audit import AuditLog
 from app.models.conversation import Conversation
 from app.models.document_scan import DocumentScan
+from app.models.email_execution import EmailExecution
+from app.models.honeytoken import Honeytoken, HoneytokenPlacement, HoneytrapIncident
 from app.models.message import Message
 from app.models.policy import Policy
 from app.models.security_event import SecurityEvent
@@ -21,6 +23,10 @@ __all__ = [
     "Policy",
     "Conversation",
     "DocumentScan",
+    "EmailExecution",
+    "Honeytoken",
+    "HoneytokenPlacement",
+    "HoneytrapIncident",
     "Message",
     "SimulatorScenario",
     "SimulatorResult",

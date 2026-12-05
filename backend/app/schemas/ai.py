@@ -3,6 +3,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.security import Base64TelemetryResponse
+
 
 class AIHealthResponse(BaseModel):
     status: str  # "connected" | "model_missing" | "unavailable"
@@ -44,6 +46,7 @@ class AIChatResponse(BaseModel):
     execution_status: str  # "ALLOWED_AND_EXECUTED" | "PENDING_APPROVAL" | "BLOCKED" | "NOT_EXECUTED"
     execution_result: Optional[Any] = None
     injection_detected: bool = False
+    base64_analysis: Optional[Base64TelemetryResponse] = None
 
 
 class ConversationSummary(BaseModel):

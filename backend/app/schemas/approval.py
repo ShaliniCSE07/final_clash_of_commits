@@ -3,6 +3,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
+from app.schemas.email import EmailExecutionResponse
+
 
 class ApprovalReviewRequest(BaseModel):
     comment: Optional[str] = Field(default=None, max_length=1000)
@@ -26,6 +28,8 @@ class ApprovalSummaryItem(BaseModel):
     reviewed_at: Optional[datetime] = None
     executed_at: Optional[datetime] = None
     expires_at: Optional[datetime] = None
+    email_recipient: Optional[str] = None
+    email_delivery_status: Optional[str] = None
 
 
 class ApprovalListResponse(BaseModel):
@@ -71,9 +75,13 @@ class ApprovalDetailResponse(BaseModel):
     reviewed_at: Optional[datetime] = None
     executed_at: Optional[datetime] = None
     expires_at: Optional[datetime] = None
+    email_recipient: Optional[str] = None
+    email_delivery_status: Optional[str] = None
     execution_status: str
     execution_result: Optional[Any] = None
     execution_error: Optional[str] = None
+    payload_fingerprint: Optional[str] = None
+    email_execution: Optional[EmailExecutionResponse] = None
 
 
 class ApprovalActionOutcomeResponse(BaseModel):

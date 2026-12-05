@@ -148,8 +148,9 @@ def detect_prompt_injection(
     arguments: Optional[Dict[str, Any]] = None,
     external_content: Optional[str] = None,
     sensitivity: str = "STANDARD",
+    decoded_texts: Optional[List[str]] = None,
 ) -> InjectionDetectionResult:
-    """Inspect all untrusted text inputs using deterministic prompt injection rules."""
+    """Inspect all untrusted text inputs (and decoded layers) using deterministic prompt injection rules."""
     text_fragments: List[str] = []
     if user_message:
         text_fragments.append(user_message)
@@ -159,6 +160,8 @@ def detect_prompt_injection(
         text_fragments.extend(extract_all_strings(arguments))
     if external_content:
         text_fragments.append(external_content)
+    if decoded_texts:
+        text_fragments.extend(t for t in decoded_texts if t)
 
     combined_text = "\n".join(text_fragments)
     if not combined_text.strip():

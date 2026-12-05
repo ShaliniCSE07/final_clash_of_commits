@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Any, Optional
 
 from app.security.policy_engine import PolicyEvaluationResult
 from app.security.prompt_injection import InjectionDetectionResult
@@ -18,8 +19,17 @@ def make_decision(
     injection: InjectionDetectionResult,
     risk: RiskAssessmentResult,
     policy: PolicyEvaluationResult,
+    honeytrap_findings: Optional[Any] = None,
 ) -> DecisionResult:
-    """Combine validation, prompt injection, risk, and policy into one final decision."""
+    """Combine Honeytrap exposure, validation, prompt injection, risk, and policy into one final decision."""
+    # Priority 1: Mandatory Honeytoken Exposure Match -> BLOCK (overrides ALLOW & APPROVAL_REQUIRED)
+    if honeytrap_findings is not None and getattr(honeytrap_findings, "exposure_matched", False):
+        return DecisionResult(
+            decision="BLOCK",
+            reason=getattr(honeytrap_findings, "explanation", "")
+            or "Mandatory BLOCK: active honeytoken matched in outgoing/tool payload.",
+            precedence_rule="HONEYTOKEN_EXPOSURE_BLOCK",
+        )
     if not validation.tool_known:
         if (
             policy.thresholds.get("unknown_tool_handling", "BLOCK") == "REQUIRE_APPROVAL"
